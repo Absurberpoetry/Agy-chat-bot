@@ -66,6 +66,7 @@ class ActiveWindowState:
     compacted: bool = False
     dropped_count: int = 0
     compact_reasons: list[str] = field(default_factory=list)
+    dropped_messages: list[IncomingMessage] = field(default_factory=list)
 
 
 def _serialize_attachment(att: MediaAttachment) -> dict[str, Any]:
@@ -809,6 +810,7 @@ class GroupContextStore:
 
             compacted = False
             dropped_count = 0
+            dropped_rows: list[Any] = []
             reasons: list[str] = []
 
             if len(rows) > 1:
@@ -851,6 +853,7 @@ class GroupContextStore:
 
                     drop_n = min(drop_n, cur_cnt - 1)
                     if drop_n > 0:
+                        dropped_rows = list(rows[:drop_n])
                         active_min_seq = int(rows[drop_n][0])
                         rows = rows[drop_n:]
                         compacted = True
@@ -903,6 +906,7 @@ class GroupContextStore:
                 compacted=compacted,
                 dropped_count=dropped_count,
                 compact_reasons=reasons,
+                dropped_messages=[_row_to_message(r) for r in dropped_rows],
             )
 
     def get_messages_after_seq(self, session_key: str, after_seq: int) -> list[IncomingMessage]:

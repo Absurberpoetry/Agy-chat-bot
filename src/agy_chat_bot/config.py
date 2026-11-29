@@ -373,6 +373,27 @@ class WebUIConfig:
 
 
 @dataclass(slots=True)
+class MemoryConfig:
+    enabled: bool = True
+    db_file: str = "./data/memory_rag.db"
+    inject_into_prompt: bool = True
+    recall_memory_top_k: int = 6
+    recall_knowledge_top_k: int = 4
+    recall_min_score: float = 0.08
+    auto_extract_on_compact: bool = True
+    extract_model: str = ""
+    extract_min_messages: int = 4
+    embedding_enabled: bool = False
+    embedding_provider: str = "openai_compatible"  # openai_compatible | gemini
+    embedding_api_base: str = ""
+    embedding_api_key: str = ""
+    embedding_model: str = ""
+    embedding_use_agy_proxy: bool = False
+    chunk_size: int = 450
+    chunk_overlap: int = 80
+
+
+@dataclass(slots=True)
 class LoggingConfig:
     level: str = "INFO"
 
@@ -394,6 +415,7 @@ class BotConfig:
     rate_limit: RateLimitConfig = field(default_factory=RateLimitConfig)
     reply: ReplyConfig = field(default_factory=ReplyConfig)
     agy: AgyConfig = field(default_factory=AgyConfig)
+    memory: MemoryConfig = field(default_factory=MemoryConfig)
     webui: WebUIConfig = field(default_factory=WebUIConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     base_dir: Path = field(default_factory=lambda: Path("."))
@@ -1001,6 +1023,30 @@ def load_config_from_dict(
         model_profiles=model_profiles,
     )
 
+    mm = _as_dict(raw.get("memory"))
+    emb_provider = str(mm.get("embedding_provider", "openai_compatible") or "openai_compatible").strip().lower()
+    if emb_provider not in ("openai_compatible", "gemini"):
+        emb_provider = "openai_compatible"
+    memory = MemoryConfig(
+        enabled=bool(mm.get("enabled", True)),
+        db_file=str(mm.get("db_file", "./data/memory_rag.db") or "./data/memory_rag.db").strip(),
+        inject_into_prompt=bool(mm.get("inject_into_prompt", True)),
+        recall_memory_top_k=max(0, min(30, int(mm.get("recall_memory_top_k", 6)))),
+        recall_knowledge_top_k=max(0, min(20, int(mm.get("recall_knowledge_top_k", 4)))),
+        recall_min_score=max(0.0, float(mm.get("recall_min_score", 0.08))),
+        auto_extract_on_compact=bool(mm.get("auto_extract_on_compact", True)),
+        extract_model=str(mm.get("extract_model", "") or "").strip(),
+        extract_min_messages=max(1, int(mm.get("extract_min_messages", 4))),
+        embedding_enabled=bool(mm.get("embedding_enabled", False)),
+        embedding_provider=emb_provider,
+        embedding_api_base=str(mm.get("embedding_api_base", "") or "").strip(),
+        embedding_api_key=str(mm.get("embedding_api_key", "") or "").strip(),
+        embedding_model=str(mm.get("embedding_model", "") or "").strip(),
+        embedding_use_agy_proxy=bool(mm.get("embedding_use_agy_proxy", False)),
+        chunk_size=max(100, min(4000, int(mm.get("chunk_size", 450)))),
+        chunk_overlap=max(0, min(1000, int(mm.get("chunk_overlap", 80)))),
+    )
+
     wu = _as_dict(raw.get("webui"))
     webui = WebUIConfig(
         enabled=bool(wu.get("enabled", wu.get("enable", False))),
@@ -1030,6 +1076,7 @@ def load_config_from_dict(
         rate_limit=rate_limit,
         reply=reply,
         agy=agy,
+        memory=memory,
         webui=webui,
         logging=logging_cfg,
         base_dir=base_dir,
@@ -1339,6 +1386,25 @@ def config_to_dict(cfg: BotConfig) -> dict[str, Any]:
                 }
                 for k, v in cfg.agy.model_profiles.items()
             },
+        },
+        "memory": {
+            "enabled": cfg.memory.enabled,
+            "db_file": cfg.memory.db_file,
+            "inject_into_prompt": cfg.memory.inject_into_prompt,
+            "recall_memory_top_k": cfg.memory.recall_memory_top_k,
+            "recall_knowledge_top_k": cfg.memory.recall_knowledge_top_k,
+            "recall_min_score": cfg.memory.recall_min_score,
+            "auto_extract_on_compact": cfg.memory.auto_extract_on_compact,
+            "extract_model": cfg.memory.extract_model,
+            "extract_min_messages": cfg.memory.extract_min_messages,
+            "embedding_enabled": cfg.memory.embedding_enabled,
+            "embedding_provider": cfg.memory.embedding_provider,
+            "embedding_api_base": cfg.memory.embedding_api_base,
+            "embedding_api_key": cfg.memory.embedding_api_key,
+            "embedding_model": cfg.memory.embedding_model,
+            "embedding_use_agy_proxy": cfg.memory.embedding_use_agy_proxy,
+            "chunk_size": cfg.memory.chunk_size,
+            "chunk_overlap": cfg.memory.chunk_overlap,
         },
         "webui": {
             "enabled": cfg.webui.enabled,

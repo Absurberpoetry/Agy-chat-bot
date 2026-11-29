@@ -592,7 +592,7 @@ def _to_antigravity_mcp_entry(entry: dict[str, Any]) -> dict[str, Any]:
 class McpManager:
     """Manages Antigravity native MCP servers (`bot_workspace/.agents/mcp_config.json`) + enable/disable registry."""
 
-    _BUILTIN_IDS = frozenset({"chat_history"})
+    _BUILTIN_IDS = frozenset({"chat_history", "memory_rag"})
 
     def __init__(
         self,
@@ -653,6 +653,45 @@ class McpManager:
             "headers": {},
         }
         self._builtin_servers["chat_history"] = entry
+        self._sync_workspace_mcp_config()
+
+    def configure_builtin_memory_server(self, *, db_path: Path | None, enabled: bool) -> None:
+        """Register or remove the built-in SQLite Long-Term Memory & Hybrid RAG MCP server."""
+        if not enabled or db_path is None:
+            if "memory_rag" in self._builtin_servers:
+                self._builtin_servers.pop("memory_rag", None)
+                self._sync_workspace_mcp_config()
+            return
+        server_script = Path(__file__).resolve().parent / "mcp_memory_server.py"
+        entry = {
+            "id": "memory_rag",
+            "enabled": True,
+            "transport": "stdio",
+            "description": "内置长期记忆与本地 RAG 知识库服务（供模型主动记住用户偏好/画像/群聊常识，并检索知识库文档）",
+            "usage_prompt": (
+                "- 当用户在聊天中提到值得长期记住的个人偏好、外号、身份背景、群聊约定或重要事件，或主动让你“记住某件事/忘掉某件事”时，直接同步调用 `memory_rag`：\n"
+                "  1. `save_memory(scope, scope_id, content, category, importance, keywords)`：写入长期记忆（个人偏好填 `scope=\"user\"` 及对方 `user_id`；群聊常识填 `scope=\"group\"` 及当前 `session_key`）；\n"
+                "  2. `search_memories(query, session_key, user_id, limit)`：主动检索长期记忆；\n"
+                "  3. `update_memory(memory_id, content)` / `delete_memory(memory_id)`：修改或遗忘过时/错误记忆；\n"
+                "  4. `search_knowledge(query, scope_id, limit)`：检索用户导入的本地 RAG 知识库文档。\n"
+                "- 注意：该 MCP 为毫秒级本地数据库操作，**主代理直接同步调用，切勿派发给后台子代理**；日常无意义的寒暄无需写入记忆。"
+            ),
+            "async_subagent": False,
+            "tool_subagent": {},
+            "discovered_tools": [
+                {"name": "save_memory", "description": "写入长期记忆（自动去重）", "params": ["scope*", "scope_id", "content*", "category", "importance", "keywords"]},
+                {"name": "search_memories", "description": "按需检索长期记忆库", "params": ["query*", "session_key", "user_id", "limit"]},
+                {"name": "update_memory", "description": "修改或纠正已有长期记忆", "params": ["memory_id*", "content*", "importance"]},
+                {"name": "delete_memory", "description": "删除或遗忘指定长期记忆", "params": ["memory_id*"]},
+                {"name": "search_knowledge", "description": "检索本地 RAG 知识库切片", "params": ["query*", "scope_id", "limit"]},
+            ],
+            "command": sys.executable,
+            "args": ["-X", "utf8", "-u", str(server_script), "--db", str(db_path.resolve())],
+            "env": {"PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"},
+            "url": "",
+            "headers": {},
+        }
+        self._builtin_servers["memory_rag"] = entry
         self._sync_workspace_mcp_config()
 
     def _global_mcp_path(self) -> Path:

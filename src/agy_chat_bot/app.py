@@ -44,6 +44,13 @@ from .media import (
     prune_media_cache,
     sanitize_reference_image,
 )
+from .memory_store import (
+    MemoryRAGStore,
+    build_memory_extraction_prompt,
+    fetch_embeddings,
+    format_recalled_context_block,
+    parse_extracted_memories_json,
+)
 from .models import ContextSnapshot, IncomingMessage, JudgeDecision, MediaAttachment, RunnerResult, TriggerType
 from .persona_store import PersonaStore
 from .usage_store import TokenUsageStore
@@ -573,6 +580,7 @@ class BotApplication:
 
         self.channel_guard = ChannelActivationStore(data_dir=data_dir)
         self.usage_store = TokenUsageStore(data_dir / "token_usage.db")
+        self.memory_store = MemoryRAGStore(config.resolve_path(config.memory.db_file))
         self.skills_manager = SkillsManager(workspace_dir=workspace_dir)
         self.mcp_manager = McpManager(
             workspace_dir=workspace_dir,
@@ -583,6 +591,10 @@ class BotApplication:
         self.mcp_manager.configure_builtin_history_server(
             db_path=self.context_store.db_path,
             enabled=use_db_ctx,
+        )
+        self.mcp_manager.configure_builtin_memory_server(
+            db_path=self.memory_store.db_path,
+            enabled=bool(config.memory.enabled),
         )
         self.persona_store = PersonaStore(data_dir=data_dir, workspace_dir=workspace_dir)
         self._bg_tasks: set[asyncio.Task[Any]] = set()
@@ -965,8 +977,22 @@ class BotApplication:
             )
             await self.reset_warm_sessions()
 
+        mem_changed = (
+            new_cfg.memory.enabled != old_cfg.memory.enabled
+            or new_cfg.memory.db_file != old_cfg.memory.db_file
+        )
+        if mem_changed:
+            new_mem_path = new_cfg.resolve_path(new_cfg.memory.db_file)
+            if new_mem_path != self.memory_store.db_path:
+                self.memory_store = MemoryRAGStore(new_mem_path)
+            self.mcp_manager.configure_builtin_memory_server(
+                db_path=self.memory_store.db_path,
+                enabled=bool(new_cfg.memory.enabled),
+            )
+
         if (
             db_mode_changed
+            or mem_changed
             or new_cfg.active_persona_id != old_cfg.active_persona_id
             or new_cfg.bot_name != old_cfg.bot_name
             or new_cfg.reply.segmented_reply.enabled != old_cfg.reply.segmented_reply.enabled
@@ -1017,6 +1043,178 @@ class BotApplication:
             ),
         }
 
+    async def recall_memory_and_knowledge(
+        self,
+        query: str,
+        *,
+        session_key: str = "",
+        user_id: str = "",
+        memory_top_k: int | None = None,
+        knowledge_top_k: int | None = None,
+        min_score: float | None = None,
+        touch_access: bool = False,
+    ) -> dict[str, Any]:
+        """Run hybrid (BM25 + optional Vector RRF) recall over long-term memories and RAG knowledge base."""
+        mcfg = self.config.memory
+        q_vec: list[float] | None = None
+        used_vector = False
+        embed_error = ""
+        if mcfg.embedding_enabled and mcfg.embedding_model and (query or "").strip():
+            try:
+                vecs = await fetch_embeddings(
+                    [query.strip()],
+                    mcfg,
+                    default_proxy=self.config.agy.proxy,
+                    timeout_seconds=8.0,
+                )
+                if vecs:
+                    q_vec = vecs[0]
+                    used_vector = True
+            except Exception as exc:
+                embed_error = str(exc)
+                logger.debug("Embedding 查询失败，自动降级为纯 BM25 混合检索: %s", exc)
+
+        mem_k = mcfg.recall_memory_top_k if memory_top_k is None else max(0, int(memory_top_k))
+        kb_k = mcfg.recall_knowledge_top_k if knowledge_top_k is None else max(0, int(knowledge_top_k))
+        floor = mcfg.recall_min_score if min_score is None else max(0.0, float(min_score))
+
+        memories = (
+            self.memory_store.search_memories(
+                query,
+                session_key=session_key,
+                user_id=user_id,
+                limit=mem_k,
+                min_score=floor,
+                query_embedding=q_vec,
+                touch_access=touch_access,
+            )
+            if mem_k > 0
+            else []
+        )
+        knowledge = (
+            self.memory_store.search_knowledge(
+                query,
+                scope_id=session_key,
+                limit=kb_k,
+                min_score=floor,
+                query_embedding=q_vec,
+            )
+            if kb_k > 0
+            else []
+        )
+        return {
+            "query": query,
+            "used_vector": used_vector,
+            "embed_error": embed_error,
+            "memories": memories,
+            "knowledge": knowledge,
+        }
+
+    def _schedule_compaction_memory_extraction(
+        self,
+        snapshot: ContextSnapshot,
+        dropped_messages: list[IncomingMessage],
+    ) -> None:
+        mcfg = self.config.memory
+        if not mcfg.enabled or not mcfg.auto_extract_on_compact:
+            return
+        if len(dropped_messages) < max(1, int(mcfg.extract_min_messages or 4)):
+            return
+        task = asyncio.create_task(
+            self._extract_memories_on_compaction(
+                session_key=snapshot.session_key,
+                scene=snapshot.scene,
+                dropped_messages=list(dropped_messages),
+            )
+        )
+        self._bg_tasks.add(task)
+        task.add_done_callback(self._bg_tasks.discard)
+
+    async def _extract_memories_on_compaction(
+        self,
+        *,
+        session_key: str,
+        scene: str,
+        dropped_messages: list[IncomingMessage],
+    ) -> None:
+        mcfg = self.config.memory
+        try:
+            existing = self.memory_store.list_memories(scope="group", scope_id=session_key, limit=25)
+            prompt = build_memory_extraction_prompt(
+                session_key=session_key,
+                scene=scene,
+                dropped_messages=dropped_messages,
+                existing_memories=existing,
+            )
+            extract_slug, _ = self.config.agy.resolve_model_target(mcfg.extract_model)
+            extract_profile = ModelProfileConfig(
+                name="memory_extractor",
+                model=extract_slug or self.config.agy.model,
+                execution_mode="single",
+                sandbox=True,
+                disable_slash_commands=True,
+                enable_web_search=False,
+                enable_url_read=False,
+                enable_vision=False,
+                enable_audio=False,
+                enable_file_tools=False,
+                enable_command=False,
+            )
+            runner_key = f"mem_extract:{uuid.uuid4().hex[:8]}"
+            res = await self._ask_runner(
+                runner_key,
+                prompt,
+                model_override=extract_slug or None,
+                profile_override=extract_profile,
+                allow_fallback=True,
+                mcp_states={},
+                skill_states={},
+            )
+            raw_extract = str(getattr(res, "response", "") or getattr(res, "text", "") or "")
+            if not getattr(res, "ok", False) or not raw_extract.strip():
+                return
+            candidates = parse_extracted_memories_json(raw_extract)
+            if not candidates:
+                return
+
+            vecs: list[list[float]] | None = None
+            if mcfg.embedding_enabled and mcfg.embedding_model:
+                with contextlib.suppress(Exception):
+                    vecs = await fetch_embeddings(
+                        [f"{c['content']} {c['keywords']}".strip() for c in candidates],
+                        mcfg,
+                        default_proxy=self.config.agy.proxy,
+                    )
+
+            saved = 0
+            for idx, cand in enumerate(candidates):
+                sc = cand["scope"] if cand["scope"] in ("user", "group", "global") else "group"
+                sid = cand["scope_id"]
+                if sc == "group" and not sid:
+                    sid = session_key
+                elif sc == "user" and not sid:
+                    sc = "group"
+                    sid = session_key
+                emb = vecs[idx] if (vecs and idx < len(vecs)) else None
+                self.memory_store.add_memory(
+                    content=cand["content"],
+                    scope=sc,
+                    scope_id=sid,
+                    category=cand["category"],
+                    importance=cand["importance"],
+                    keywords=cand["keywords"],
+                    source="auto_compact",
+                    embedding=emb,
+                    embedding_model=mcfg.embedding_model if emb else "",
+                )
+                saved += 1
+            if saved > 0:
+                logger.info("[%s] [长期记忆] 上下文压缩归档自动提炼并保存 %d 条长期记忆", session_key, saved)
+        except asyncio.CancelledError:
+            raise
+        except Exception as exc:
+            logger.warning("[%s] [长期记忆] 压缩自动提炼失败（已跳过，不影响正常对话）: %s", session_key, exc)
+
     def get_runtime_status(self) -> dict[str, Any]:
         plugins = self.plugin_manager.list_plugins()
         return {
@@ -1033,6 +1231,8 @@ class BotApplication:
             "skills_enabled": sum(1 for s in self.skills_manager.list_skills() if s.get("enabled")),
             "mcp_total": len(self.mcp_manager.list_servers()),
             "mcp_enabled": sum(1 for m in self.mcp_manager.list_servers() if m.get("enabled")),
+            "memory_enabled": bool(self.config.memory.enabled),
+            "memory_stats": self.memory_store.get_stats(),
             "subagent_enabled": self.config.agy.subagent_enabled,
             "active_bg_tasks": len(self._bg_tasks),
             "channel_guard": self.channel_guard.get_summary(),
@@ -1582,6 +1782,8 @@ class BotApplication:
                     window_state.total_bytes,
                     window_state.archived_count,
                 )
+                if window_state.dropped_messages:
+                    self._schedule_compaction_memory_extraction(snapshot, window_state.dropped_messages)
             if window_state.messages:
                 trig = snapshot.trigger_message
                 merged_msgs: list[IncomingMessage] = []
@@ -1634,6 +1836,34 @@ class BotApplication:
             identity_resolver=self.identity_resolver,
             window_state=window_state,
         )
+        recalled_block = ""
+        if self.config.memory.enabled and self.config.memory.inject_into_prompt:
+            trig_msg = snapshot.trigger_message
+            q_parts: list[str] = []
+            if trig_msg is not None and trig_msg.text:
+                q_parts.append(trig_msg.text)
+            for tail_m in snapshot.messages[-3:]:
+                if tail_m is not trig_msg and tail_m.text and not tail_m.is_self:
+                    q_parts.append(tail_m.text)
+            recall_query = " ".join(q_parts).strip()[:500]
+            if recall_query:
+                try:
+                    recalled = await self.recall_memory_and_knowledge(
+                        recall_query,
+                        session_key=snapshot.session_key,
+                        user_id=(trig_msg.user_id if trig_msg is not None else ""),
+                        touch_access=True,
+                    )
+                    recalled_block = format_recalled_context_block(
+                        recalled.get("memories") or [],
+                        recalled.get("knowledge") or [],
+                    )
+                except Exception as exc:
+                    logger.warning("[%s] 长期记忆/RAG 召回失败，已降级跳过: %s", snapshot.session_key, exc)
+
+        if recalled_block:
+            prompt = f"{recalled_block}\n\n{prompt}"
+
         if (not identity.active) or identity.allow_plugins:
             prompt = await self.plugin_manager.dispatch_before_llm(snapshot, prompt)
 
@@ -1664,6 +1894,8 @@ class BotApplication:
                             identity_resolver=self.identity_resolver,
                             window_state=window_state,
                         )
+                        if recalled_block:
+                            delta_prompt = f"{recalled_block}\n\n{delta_prompt}"
                         if (not identity.active) or identity.allow_plugins:
                             delta_prompt = await self.plugin_manager.dispatch_before_llm(snapshot, delta_prompt)
 

@@ -21,6 +21,7 @@ from ..adapters.weixin_ilink import (
     probe_weixin_ilink,
 )
 from ..config import (
+    MemoryConfig,
     ScheduledTaskConfig,
     ScriptRuleConfig,
     WebUIConfig,
@@ -29,6 +30,7 @@ from ..config import (
     save_config,
 )
 from ..extensions import open_in_file_manager
+from ..memory_store import chunk_document_text, fetch_embeddings
 from ..models import IncomingMessage
 from ..reply_formatter import split_and_clean_reply
 from .cli_pty import AgyCliManager, AgyPtySession, extract_auth_urls
@@ -254,6 +256,17 @@ class WebUIServer:
         app.router.add_post("/api/triggers/scheduled/{task_id}/run", self._handle_run_scheduled_task)
         app.router.add_post("/api/triggers/script/test", self._handle_test_script_rule)
         app.router.add_post("/api/triggers/fire", self._handle_fire_external_trigger)
+
+        app.router.add_get("/api/memory/overview", self._handle_memory_overview)
+        app.router.add_post("/api/memory/items", self._handle_memory_upsert_item)
+        app.router.add_delete("/api/memory/items/{memory_id}", self._handle_memory_delete_item)
+        app.router.add_post("/api/memory/documents", self._handle_memory_add_document)
+        app.router.add_get("/api/memory/documents/{doc_id}/chunks", self._handle_memory_doc_chunks)
+        app.router.add_delete("/api/memory/documents/{doc_id}", self._handle_memory_delete_document)
+        app.router.add_post("/api/memory/search", self._handle_memory_search)
+        app.router.add_post("/api/memory/config", self._handle_memory_save_config)
+        app.router.add_post("/api/memory/embedding/test", self._handle_memory_test_embedding)
+        app.router.add_post("/api/memory/embedding/reindex", self._handle_memory_reindex_embeddings)
         return app
 
     async def start(self) -> None:
@@ -1970,3 +1983,233 @@ class WebUIServer:
                 pass
             self._cli_ws_clients.discard(ws)
         return ws
+
+    # ================= Long-Term Memory & Hybrid RAG API =================
+
+    async def _handle_memory_overview(self, request: web.Request) -> web.Response:
+        scope = str(request.query.get("scope") or "").strip()
+        keyword = str(request.query.get("q") or "").strip()
+        cfg_dict = config_to_dict(self._bot.config)
+        return web.json_response(
+            {
+                "ok": True,
+                "stats": self._bot.memory_store.get_stats(),
+                "config": cfg_dict.get("memory") or {},
+                "memories": self._bot.memory_store.list_memories(scope=scope, keyword=keyword, limit=250),
+                "documents": self._bot.memory_store.list_documents(),
+            }
+        )
+
+    async def _handle_memory_upsert_item(self, request: web.Request) -> web.Response:
+        try:
+            body = await _read_json_dict(request)
+        except ValueError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+        mem_id = str(body.get("id") or "").strip()
+        content = str(body.get("content") or "").strip()
+        scope = str(body.get("scope") or "group").strip()
+        scope_id = str(body.get("scope_id") or "").strip()
+        category = str(body.get("category") or "fact").strip()
+        importance = int(body.get("importance") or 3)
+        keywords = str(body.get("keywords") or "").strip()
+        if not content:
+            return web.json_response({"ok": False, "error": "记忆内容不能为空"}, status=400)
+
+        mcfg = self._bot.config.memory
+        emb_vec: list[float] | None = None
+        emb_model = ""
+        if mcfg.embedding_enabled and mcfg.embedding_model:
+            try:
+                vecs = await fetch_embeddings(
+                    [f"{content} {keywords}".strip()],
+                    mcfg,
+                    default_proxy=self._bot.config.agy.proxy,
+                    timeout_seconds=12.0,
+                )
+                if vecs:
+                    emb_vec = vecs[0]
+                    emb_model = mcfg.embedding_model
+            except Exception as exc:
+                logger.warning("写入记忆时计算 Embedding 失败，已仅存文本索引: %s", exc)
+
+        try:
+            if mem_id:
+                item = self._bot.memory_store.update_memory(
+                    mem_id,
+                    content=content,
+                    scope=scope,
+                    scope_id=scope_id,
+                    category=category,
+                    importance=importance,
+                    keywords=keywords,
+                    embedding=emb_vec,
+                    embedding_model=emb_model,
+                )
+            else:
+                item = self._bot.memory_store.add_memory(
+                    content=content,
+                    scope=scope,
+                    scope_id=scope_id,
+                    category=category,
+                    importance=importance,
+                    keywords=keywords,
+                    source="manual",
+                    embedding=emb_vec,
+                    embedding_model=emb_model,
+                )
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+        return web.json_response({"ok": True, "item": item, "stats": self._bot.memory_store.get_stats()})
+
+    async def _handle_memory_delete_item(self, request: web.Request) -> web.Response:
+        mem_id = str(request.match_info.get("memory_id") or "").strip()
+        deleted = self._bot.memory_store.delete_memory(mem_id)
+        return web.json_response({"ok": True, "deleted": deleted, "stats": self._bot.memory_store.get_stats()})
+
+    async def _handle_memory_add_document(self, request: web.Request) -> web.Response:
+        try:
+            body = await _read_json_dict(request)
+        except ValueError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+        title = str(body.get("title") or "").strip() or "未命名知识文档"
+        content = str(body.get("content") or "").strip()
+        scope_id = str(body.get("scope_id") or "").strip()
+        tags = str(body.get("tags") or "").strip()
+        source_name = str(body.get("source_name") or "").strip()
+        if not content:
+            return web.json_response({"ok": False, "error": "文档内容不能为空"}, status=400)
+
+        mcfg = self._bot.config.memory
+        chunks = chunk_document_text(content, chunk_size=mcfg.chunk_size, chunk_overlap=mcfg.chunk_overlap)
+        chunk_vecs: list[list[float]] | None = None
+        emb_model = ""
+        embed_note = ""
+        if mcfg.embedding_enabled and mcfg.embedding_model and chunks:
+            try:
+                all_vecs: list[list[float]] = []
+                for i in range(0, len(chunks), 16):
+                    batch = [f"{title}\n{c}" for c in chunks[i : i + 16]]
+                    all_vecs.extend(
+                        await fetch_embeddings(batch, mcfg, default_proxy=self._bot.config.agy.proxy, timeout_seconds=25.0)
+                    )
+                chunk_vecs = all_vecs
+                emb_model = mcfg.embedding_model
+            except Exception as exc:
+                embed_note = f"Embedding 失败已降级为 BM25 索引: {exc}"
+                logger.warning("导入知识库文档计算 Embedding 失败: %s", exc)
+
+        try:
+            doc = self._bot.memory_store.upsert_document(
+                title=title,
+                content=content,
+                scope_id=scope_id,
+                tags=tags,
+                source_name=source_name,
+                chunk_size=mcfg.chunk_size,
+                chunk_overlap=mcfg.chunk_overlap,
+                chunk_embeddings=chunk_vecs,
+                embedding_model=emb_model,
+            )
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+        return web.json_response(
+            {"ok": True, "document": doc, "embed_note": embed_note, "stats": self._bot.memory_store.get_stats()}
+        )
+
+    async def _handle_memory_doc_chunks(self, request: web.Request) -> web.Response:
+        doc_id = str(request.match_info.get("doc_id") or "").strip()
+        chunks = self._bot.memory_store.get_document_chunks(doc_id)
+        return web.json_response({"ok": True, "chunks": chunks})
+
+    async def _handle_memory_delete_document(self, request: web.Request) -> web.Response:
+        doc_id = str(request.match_info.get("doc_id") or "").strip()
+        deleted = self._bot.memory_store.delete_document(doc_id)
+        return web.json_response({"ok": True, "deleted": deleted, "stats": self._bot.memory_store.get_stats()})
+
+    async def _handle_memory_search(self, request: web.Request) -> web.Response:
+        try:
+            body = await _read_json_dict(request)
+        except ValueError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+        query = str(body.get("query") or "").strip()
+        if not query:
+            return web.json_response({"ok": False, "error": "请输入测试查询语句"}, status=400)
+        res = await self._bot.recall_memory_and_knowledge(
+            query,
+            session_key=str(body.get("session_key") or "").strip(),
+            user_id=str(body.get("user_id") or "").strip(),
+            memory_top_k=int(body.get("memory_top_k") or self._bot.config.memory.recall_memory_top_k or 6),
+            knowledge_top_k=int(body.get("knowledge_top_k") or self._bot.config.memory.recall_knowledge_top_k or 4),
+            min_score=float(body.get("min_score") if body.get("min_score") is not None else 0.01),
+            touch_access=False,
+        )
+        return web.json_response({"ok": True, **res})
+
+    async def _handle_memory_save_config(self, request: web.Request) -> web.Response:
+        try:
+            body = await _read_json_dict(request)
+        except ValueError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+        raw = config_to_dict(self._bot.config)
+        mem = dict(raw.get("memory") or {})
+        mem.update(body)
+        raw["memory"] = mem
+        try:
+            new_cfg = load_config_from_dict(
+                raw,
+                base_dir=self._bot.config.base_dir,
+                config_path=self._bot.config.config_path,
+            )
+            if new_cfg.config_path is not None:
+                save_config(new_cfg)
+            await self._bot.reload_config(new_cfg)
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": f"保存记忆/RAG配置失败: {exc}"}, status=400)
+        return web.json_response(
+            {
+                "ok": True,
+                "config": config_to_dict(self._bot.config).get("memory") or {},
+                "stats": self._bot.memory_store.get_stats(),
+            }
+        )
+
+    async def _handle_memory_test_embedding(self, request: web.Request) -> web.Response:
+        try:
+            body = await _read_json_dict(request)
+        except ValueError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+        cur = self._bot.config.memory
+        probe_cfg = MemoryConfig(
+            embedding_enabled=True,
+            embedding_provider=str(body.get("embedding_provider") or cur.embedding_provider),
+            embedding_api_base=str(body.get("embedding_api_base") if body.get("embedding_api_base") is not None else cur.embedding_api_base),
+            embedding_api_key=str(body.get("embedding_api_key") if body.get("embedding_api_key") is not None else cur.embedding_api_key),
+            embedding_model=str(body.get("embedding_model") if body.get("embedding_model") is not None else cur.embedding_model),
+            embedding_use_agy_proxy=bool(body.get("embedding_use_agy_proxy", cur.embedding_use_agy_proxy)),
+        )
+        t0 = time.monotonic()
+        try:
+            vecs = await fetch_embeddings(
+                ["Agy Chat Bot 长期记忆与 RAG 向量连通性测试"],
+                probe_cfg,
+                default_proxy=self._bot.config.agy.proxy,
+                timeout_seconds=15.0,
+            )
+            ms = round((time.monotonic() - t0) * 1000.0, 1)
+            dim = len(vecs[0]) if vecs else 0
+            return web.json_response({"ok": True, "latency_ms": ms, "dimension": dim, "model": probe_cfg.embedding_model})
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": str(exc)})
+
+    async def _handle_memory_reindex_embeddings(self, request: web.Request) -> web.Response:
+        try:
+            res = await self._bot.memory_store.reindex_all_embeddings(
+                self._bot.config.memory,
+                default_proxy=self._bot.config.agy.proxy,
+            )
+            return web.json_response({**res, "stats": self._bot.memory_store.get_stats()})
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)

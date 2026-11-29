@@ -2700,6 +2700,7 @@
     <button class="top-tab active" data-view="workbench" onclick="switchView('workbench', this)">工作台</button>
     <button class="top-tab" data-view="settings" onclick="switchView('settings', this)">全局配置</button>
     <button class="top-tab" data-view="personas" onclick="switchView('personas', this)">人设工坊</button>
+    <button class="top-tab" data-view="memory" onclick="switchView('memory', this)">记忆与 RAG</button>
     <button class="top-tab" data-view="plugins" onclick="switchView('plugins', this)">插件</button>
     <button class="top-tab" data-view="extensions" onclick="switchView('extensions', this)">Skill &amp; MCP</button>
     <button class="top-tab" data-view="cli" onclick="switchView('cli', this)">Agy CLI</button>
@@ -4404,6 +4405,272 @@
       </div>
     </div>
   </section>
+
+  <!-- ================= LONG-TERM MEMORY & HYBRID RAG VIEW ================= -->
+  <section id="view-memory" class="view">
+    <div style="display:flex;flex-direction:column;height:100%;overflow:hidden;padding:16px 20px;gap:12px;">
+      <!-- Top Summary & Sub-Tabs Bar -->
+      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--border);padding-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+          <div class="tri-group" id="memSubTabs">
+            <button type="button" class="tri-btn active" data-mtab="memories" onclick="switchMemorySubTab('memories', this)">长期记忆库</button>
+            <button type="button" class="tri-btn" data-mtab="rag" onclick="switchMemorySubTab('rag', this)">RAG 知识库 &amp; 召回测试</button>
+            <button type="button" class="tri-btn" data-mtab="config" onclick="switchMemorySubTab('config', this)">提炼与 Embedding 配置</button>
+          </div>
+          <span id="memStatsPill" class="mono" style="font-size:12px;color:var(--text-3);">加载中...</span>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;">
+          <button type="button" class="sm" onclick="loadMemoryOverview(true)">刷新</button>
+        </div>
+      </div>
+
+      <!-- Sub-Tab 1: Long-Term Memories -->
+      <div id="memPane-memories" style="display:flex;flex-direction:column;gap:12px;flex:1;min-height:0;overflow:hidden;">
+        <div style="display:grid;grid-template-columns:minmax(320px,380px) 1fr;gap:14px;flex:1;min-height:0;">
+          <!-- Left: Add / Edit Memory Form -->
+          <div class="cfg-card" style="padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <strong id="memFormTitle" style="font-size:13.5px;color:var(--text-strong);">新增长期记忆</strong>
+              <button type="button" class="sm" onclick="resetMemoryForm()">清空表单</button>
+            </div>
+            <input type="hidden" id="mem_edit_id" value="">
+            <div class="grid-2">
+              <div class="inline-field">
+                <span>记忆作用域</span>
+                <select id="mem_scope" onchange="onMemScopeChange()">
+                  <option value="user">用户画像/偏好 (user)</option>
+                  <option value="group">群聊/会话记忆 (group)</option>
+                  <option value="global">全局通用常识 (global)</option>
+                </select>
+              </div>
+              <div class="inline-field">
+                <span>记忆分类</span>
+                <select id="mem_category">
+                  <option value="profile">画像 (profile)</option>
+                  <option value="preference">偏好 (preference)</option>
+                  <option value="fact">事实 (fact)</option>
+                  <option value="event">事件 (event)</option>
+                  <option value="rule">约定/规则 (rule)</option>
+                </select>
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="inline-field" id="mem_scope_id_wrap">
+                <span id="mem_scope_id_label">用户 ID（QQ号 / wxid）</span>
+                <input id="mem_scope_id" class="mono" placeholder="例如 3253907237 或 session_key">
+              </div>
+              <div class="inline-field">
+                <span>重要度 (1~5)</span>
+                <select id="mem_importance">
+                  <option value="5">5 · 核心必记</option>
+                  <option value="4">4 · 很重要</option>
+                  <option value="3" selected>3 · 普通</option>
+                  <option value="2">2 · 参考</option>
+                  <option value="1">1 · 低权重</option>
+                </select>
+              </div>
+            </div>
+            <div class="inline-field">
+              <span>检索关键词（可选，空格分隔）</span>
+              <input id="mem_keywords" placeholder="例如 外号 显卡 游戏偏好">
+            </div>
+            <div class="inline-field">
+              <span>记忆正文（一句话概括事实或偏好）</span>
+              <textarea id="mem_content" rows="4" placeholder="例如：用户更喜欢简短直白的回复，平时主要用 Python 和 Windows 服务器部署项目。"></textarea>
+            </div>
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+              <button type="button" class="primary sm" id="btnSaveMemoryItem" onclick="saveMemoryItem()">保存记忆</button>
+            </div>
+            <div style="font-size:11.5px;color:var(--text-3);line-height:1.6;border-top:1px solid var(--border);padding-top:10px;">
+              <div><strong>三种写入通道同时生效：</strong></div>
+              <div>1. <strong>AI 主动写入</strong>：内置 <code class="mono">memory_rag</code> MCP，聊到偏好/要求“记住”时 AI 直接写入；</div>
+              <div>2. <strong>压缩自动提炼</strong>：对话超出上下文窗口归档时，后台自动用轻量模型提炼要点入库；</div>
+              <div>3. <strong>手动维护</strong>：在此页面随时新增、修正或删除任意记忆。</div>
+            </div>
+          </div>
+
+          <!-- Right: Memory List -->
+          <div class="cfg-card" style="padding:12px 14px;display:flex;flex-direction:column;min-height:0;overflow:hidden;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--border);">
+              <div class="tri-group" id="memScopeFilter">
+                <button type="button" class="tri-btn active" data-scope="" onclick="setMemoryScopeFilter('', this)">全部</button>
+                <button type="button" class="tri-btn" data-scope="user" onclick="setMemoryScopeFilter('user', this)">用户</button>
+                <button type="button" class="tri-btn" data-scope="group" onclick="setMemoryScopeFilter('group', this)">群聊</button>
+                <button type="button" class="tri-btn" data-scope="global" onclick="setMemoryScopeFilter('global', this)">全局</button>
+              </div>
+              <input id="memListSearch" placeholder="过滤记忆正文 / 关键词 / ID..." oninput="renderMemoryList()" style="max-width:240px;padding:5px 10px;font-size:12px;">
+            </div>
+            <div id="memItemsList" style="flex:1;overflow-y:auto;padding-top:10px;display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-Tab 2: RAG Knowledge Base & Recall Lab -->
+      <div id="memPane-rag" style="display:none;flex-direction:column;gap:12px;flex:1;min-height:0;overflow:hidden;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:1;min-height:0;">
+          <!-- Left: Import Document & Document List -->
+          <div class="cfg-card" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow-y:auto;">
+            <div style="display:flex;align-items:center;justify-content:space-between;">
+              <strong style="font-size:13.5px;color:var(--text-strong);">导入 RAG 知识库文档</strong>
+              <label class="sm" style="cursor:pointer;padding:4px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;color:var(--text-2);">
+                选择本地文件 (.md/.txt/.json)
+                <input type="file" id="kbFileInput" accept=".md,.txt,.json,.csv,.log" style="display:none;" onchange="handleKbFileSelect(event)">
+              </label>
+            </div>
+            <div class="grid-2">
+              <div class="inline-field">
+                <span>文档标题</span>
+                <input id="kb_doc_title" placeholder="例如：项目常见问题 FAQ">
+              </div>
+              <div class="inline-field">
+                <span>标签（可选）</span>
+                <input id="kb_doc_tags" placeholder="例如：文档 教程 群规">
+              </div>
+            </div>
+            <div class="inline-field">
+              <span>限定作用域 session_key（留空 = 全局所有对话均可检索）</span>
+              <input id="kb_doc_scope" class="mono" placeholder="留空表示全局共享知识库">
+            </div>
+            <div class="inline-field">
+              <span>文档正文（将按配置的 Chunk 大小自动分段切片并建立混合索引）</span>
+              <textarea id="kb_doc_content" rows="5" placeholder="在此粘贴 Markdown / 纯文本知识资料，或点击右上角上传本地文本文件..."></textarea>
+            </div>
+            <div style="display:flex;justify-content:flex-end;">
+              <button type="button" class="primary sm" id="btnImportKbDoc" onclick="importKnowledgeDoc()">切片并入库</button>
+            </div>
+
+            <div style="border-top:1px solid var(--border);padding-top:10px;">
+              <div style="font-size:12.5px;font-weight:600;color:var(--text-strong);margin-bottom:8px;">已入库文档列表</div>
+              <div id="kbDocsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
+            <div id="kbChunksPreview" style="display:none;border-top:1px solid var(--border);padding-top:10px;"></div>
+          </div>
+
+          <!-- Right: Interactive Hybrid RAG Recall Lab -->
+          <div class="cfg-card" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden;">
+            <strong style="font-size:13.5px;color:var(--text-strong);">混合检索召回实验室 (BM25 + Vector RRF)</strong>
+            <div style="font-size:12px;color:var(--text-3);">输入一句话模拟真实聊天提问，查看长期记忆与知识库切片的实时命中得分（BM25 词法分 / Vector 向量相似度 / RRF 综合分）。</div>
+            <div style="display:flex;gap:8px;">
+              <input id="ragTestQuery" placeholder="例如：用户喜欢什么样的回复风格？" onkeydown="if(event.key==='Enter') runMemorySearchTest()" style="flex:1;">
+              <button type="button" class="primary sm" id="btnRunRagTest" onclick="runMemorySearchTest()">测试召回</button>
+            </div>
+            <div class="grid-2">
+              <input id="ragTestSession" class="mono" placeholder="可选 session_key（留空搜全部）" style="font-size:12px;">
+              <input id="ragTestUser" class="mono" placeholder="可选 user_id（留空搜全部）" style="font-size:12px;">
+            </div>
+            <div id="ragTestMeta" class="mono" style="font-size:11.5px;color:var(--text-3);">尚未执行召回测试</div>
+            <div id="ragTestResults" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Sub-Tab 3: Memory & Embedding Config -->
+      <div id="memPane-config" style="display:none;flex-direction:column;gap:12px;flex:1;min-height:0;overflow-y:auto;">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+          <!-- Left: Memory Strategy -->
+          <div class="cfg-card" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+            <strong style="font-size:13.5px;color:var(--text-strong);">长期记忆与自动提炼策略</strong>
+            <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;">
+              <span>启用长期记忆与 RAG 引擎（同时挂载内置 <code class="mono">memory_rag</code> MCP）</span>
+              <input type="checkbox" id="mcfg_enabled" class="sw">
+            </label>
+            <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;">
+              <span>每次对话自动按需召回记忆与知识库片段注入提示词</span>
+              <input type="checkbox" id="mcfg_inject" class="sw">
+            </label>
+            <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;">
+              <span>上下文压缩归档时后台自动调用轻量模型提炼长期记忆</span>
+              <input type="checkbox" id="mcfg_auto_extract" class="sw">
+            </label>
+            <div class="grid-2">
+              <div class="inline-field">
+                <span>自动提炼专用模型（留空=跟随默认模型）</span>
+                <input id="mcfg_extract_model" class="mono" placeholder="例如 gemini-3.8-flash-low">
+              </div>
+              <div class="inline-field">
+                <span>压缩归档触发提炼最少消息数</span>
+                <input type="number" id="mcfg_extract_min" min="1" max="100" value="4">
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="inline-field">
+                <span>每次最多注入长期记忆条数 (Top-K)</span>
+                <input type="number" id="mcfg_mem_topk" min="0" max="30" value="6">
+              </div>
+              <div class="inline-field">
+                <span>每次最多注入 RAG 切片条数 (Top-K)</span>
+                <input type="number" id="mcfg_kb_topk" min="0" max="20" value="4">
+              </div>
+            </div>
+            <div class="grid-2">
+              <div class="inline-field">
+                <span>RAG 文档切片字数 (chunk_size)</span>
+                <input type="number" id="mcfg_chunk_size" min="100" max="4000" value="450">
+              </div>
+              <div class="inline-field">
+                <span>切片重叠字数 (chunk_overlap)</span>
+                <input type="number" id="mcfg_chunk_overlap" min="0" max="1000" value="80">
+              </div>
+            </div>
+            <div class="inline-field">
+              <span>最低召回得分阈值 (recall_min_score)</span>
+              <input type="number" id="mcfg_min_score" step="0.01" min="0" max="5" value="0.08">
+            </div>
+          </div>
+
+          <!-- Right: Optional Embedding Vector Config -->
+          <div class="cfg-card" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <strong style="font-size:13.5px;color:var(--text-strong);">Embedding 语义向量配置（可选增强）</strong>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="sm" onclick="applyEmbeddingPreset('ollama')">Ollama 本地</button>
+                <button type="button" class="sm" onclick="applyEmbeddingPreset('siliconflow')">硅基流动</button>
+                <button type="button" class="sm" onclick="applyEmbeddingPreset('gemini')">Gemini</button>
+              </div>
+            </div>
+            <div style="font-size:12px;color:var(--text-3);line-height:1.5;">
+              不开启时默认使用<strong>零依赖本地中文分词 BM25 检索</strong>（免费开箱即用）；开启后自动升级为 <strong>BM25 + 语义向量 RRF 混合检索</strong>（能理解同义词与模糊语义）。
+            </div>
+            <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;">
+              <span>启用 Embedding 语义向量检索</span>
+              <input type="checkbox" id="mcfg_emb_enabled" class="sw">
+            </label>
+            <div class="grid-2">
+              <div class="inline-field">
+                <span>Embedding 协议类型</span>
+                <select id="mcfg_emb_provider">
+                  <option value="openai_compatible">OpenAI 兼容 (Ollama/硅基流动/vLLM)</option>
+                  <option value="gemini">Google Gemini 原生 (embedContent)</option>
+                </select>
+              </div>
+              <div class="inline-field">
+                <span>向量模型名称</span>
+                <input id="mcfg_emb_model" class="mono" placeholder="例如 bge-m3 / BAAI/bge-m3">
+              </div>
+            </div>
+            <div class="inline-field">
+              <span>API Base 地址</span>
+              <input id="mcfg_emb_base" class="mono" placeholder="例如 http://127.0.0.1:11434/v1 或 https://api.siliconflow.cn/v1">
+            </div>
+            <div class="inline-field">
+              <span>API Key（本地 Ollama 可留空）</span>
+              <input type="password" id="mcfg_emb_key" class="mono" placeholder="sk-... 或留空">
+            </div>
+            <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;">
+              <span>请求 Embedding 时跟随全局 Agy 代理（本地 Ollama 请关闭）</span>
+              <input type="checkbox" id="mcfg_emb_proxy" class="sw">
+            </label>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
+              <button type="button" class="sm" id="btnTestEmbedding" onclick="testMemoryEmbedding()">测试 Embedding 连通</button>
+              <button type="button" class="sm" id="btnReindexEmbedding" onclick="reindexMemoryEmbeddings()">重建全部向量索引</button>
+              <button type="button" class="primary sm" id="btnSaveMemCfg" onclick="saveMemoryConfig()" style="margin-left:auto;">保存并热重载</button>
+            </div>
+            <div id="mcfgEmbStatus" class="mono" style="font-size:11.5px;color:var(--text-3);"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 </main>
 
 <div id="toast"></div>
@@ -5104,6 +5371,9 @@ function switchView(name, btn) {
   if (name === 'personas') {
     loadPersonas();
     requestAnimationFrame(() => sharedHoverControllers.get(document.getElementById('personaSubTabs'))?.syncActive(true));
+  }
+  if (name === 'memory') {
+    loadMemoryOverview(false);
   }
   if (name === 'plugins') {
     ensureCapabilityOverridesLoaded(false).then(() => loadPlugins());
@@ -12888,6 +13158,454 @@ async function removeScopedCapabilityOverride(kind, itemId, scopeType, targetKey
   }
   await persistCapabilityOverrides(`已移除 ${targetKey} 对 ${itemId} 的覆盖`);
   renderCapabilityScopedOverridesCard(containerId, kind, itemId);
+}
+
+// ================= LONG-TERM MEMORY & HYBRID RAG MANAGEMENT =================
+let memoryOverviewCache = { stats: {}, config: {}, memories: [], documents: [] };
+let memoryScopeFilterVal = '';
+let memoryCurrentSubTab = 'memories';
+
+function switchMemorySubTab(tab, btn) {
+  memoryCurrentSubTab = tab || 'memories';
+  document.querySelectorAll('#memSubTabs .tri-btn').forEach(b => {
+    b.classList.toggle('active', b.dataset.mtab === memoryCurrentSubTab);
+  });
+  ['memories', 'rag', 'config'].forEach(k => {
+    const el = document.getElementById('memPane-' + k);
+    if (el) el.style.display = (k === memoryCurrentSubTab) ? 'flex' : 'none';
+  });
+}
+
+function onMemScopeChange() {
+  const sc = document.getElementById('mem_scope')?.value || 'user';
+  const wrap = document.getElementById('mem_scope_id_wrap');
+  const lbl = document.getElementById('mem_scope_id_label');
+  const inp = document.getElementById('mem_scope_id');
+  if (!wrap || !lbl || !inp) return;
+  if (sc === 'global') {
+    wrap.style.opacity = '0.45';
+    inp.value = '';
+    inp.disabled = true;
+    lbl.textContent = '全局记忆无需填写 ID';
+  } else if (sc === 'group') {
+    wrap.style.opacity = '1';
+    inp.disabled = false;
+    lbl.textContent = '群号或 session_key';
+    inp.placeholder = '例如 qq_napcat_1:group:1106615059 或群号';
+  } else {
+    wrap.style.opacity = '1';
+    inp.disabled = false;
+    lbl.textContent = '用户 ID（QQ号 / wxid）';
+    inp.placeholder = '例如 3253907237';
+  }
+}
+
+function resetMemoryForm() {
+  document.getElementById('mem_edit_id').value = '';
+  document.getElementById('memFormTitle').textContent = '新增长期记忆';
+  document.getElementById('mem_scope').value = 'user';
+  document.getElementById('mem_category').value = 'profile';
+  document.getElementById('mem_scope_id').value = '';
+  document.getElementById('mem_importance').value = '3';
+  document.getElementById('mem_keywords').value = '';
+  document.getElementById('mem_content').value = '';
+  onMemScopeChange();
+}
+
+function setMemoryScopeFilter(sc, btn) {
+  memoryScopeFilterVal = sc || '';
+  document.querySelectorAll('#memScopeFilter .tri-btn').forEach(b => {
+    b.classList.toggle('active', (b.dataset.scope || '') === memoryScopeFilterVal);
+  });
+  renderMemoryList();
+}
+
+async function loadMemoryOverview(showToast = false) {
+  try {
+    const res = await api('/api/memory/overview');
+    memoryOverviewCache = {
+      stats: res.stats || {},
+      config: res.config || {},
+      memories: res.memories || [],
+      documents: res.documents || [],
+    };
+    const st = memoryOverviewCache.stats;
+    const cfg = memoryOverviewCache.config;
+    const modeTag = cfg.embedding_enabled ? `BM25 + 向量(${cfg.embedding_model || '未填'})` : '本地 BM25 混合';
+    const pill = document.getElementById('memStatsPill');
+    if (pill) {
+      pill.textContent = `记忆 ${st.memories_total || 0} 条 (向量 ${st.memories_embedded || 0}) · 知识库 ${st.documents_total || 0} 篇 / ${st.chunks_total || 0} 切片 · 模式: ${modeTag}`;
+    }
+    fillMemoryConfigForm(cfg);
+    renderMemoryList();
+    renderKnowledgeDocsList();
+    onMemScopeChange();
+    if (showToast) toast('已刷新长期记忆与 RAG 数据');
+  } catch (e) {
+    toast('加载长期记忆失败: ' + e.message, true);
+  }
+}
+
+function renderMemoryList() {
+  const box = document.getElementById('memItemsList');
+  if (!box) return;
+  const q = (document.getElementById('memListSearch')?.value || '').trim().toLowerCase();
+  const rows = (memoryOverviewCache.memories || []).filter(m => {
+    if (memoryScopeFilterVal && m.scope !== memoryScopeFilterVal) return false;
+    if (!q) return true;
+    return `${m.content} ${m.keywords} ${m.scope_id} ${m.category} ${m.id}`.toLowerCase().includes(q);
+  });
+  if (!rows.length) {
+    box.innerHTML = `<div style="padding:36px 12px;text-align:center;color:var(--text-3);font-size:13px;">暂无符合条件的长期记忆（可左侧手动添加，或聊天时让机器人记住，也可等待上下文压缩自动提炼）</div>`;
+    return;
+  }
+  const scopeMap = { user: '用户', group: '群聊', global: '全局' };
+  const srcMap = { manual: '手动', ai_tool: 'AI 写入', auto_compact: '压缩提炼' };
+  box.innerHTML = rows.map(m => {
+    const stars = '★'.repeat(Math.max(1, Math.min(5, Number(m.importance || 3))));
+    const vecTag = m.has_embedding ? '<span class="sum-pill" style="color:var(--ok);">向量已建</span>' : '';
+    return `
+      <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--surface-2);display:flex;flex-direction:column;gap:6px;">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;">
+            <span class="sum-pill strong">${esc(scopeMap[m.scope] || m.scope)}${m.scope_id ? ': ' + esc(m.scope_id) : ''}</span>
+            <span class="sum-pill">${esc(m.category)}</span>
+            <span class="sum-pill">${esc(srcMap[m.source] || m.source)}</span>
+            ${vecTag}
+            <span class="mono" style="color:var(--text-3);">${stars} · 命中 ${m.access_count || 0}</span>
+          </div>
+          <div style="display:flex;gap:6px;">
+            <button type="button" class="sm" onclick="editMemoryItem('${esc(m.id)}')">编辑</button>
+            <button type="button" class="sm" style="color:var(--err);" onclick="deleteMemoryItem('${esc(m.id)}')">删除</button>
+          </div>
+        </div>
+        <div style="font-size:13px;color:var(--text-strong);line-height:1.55;white-space:pre-wrap;">${esc(m.content)}</div>
+        ${m.keywords ? `<div class="mono" style="font-size:11px;color:var(--text-3);">关键词: ${esc(m.keywords)}</div>` : ''}
+      </div>
+    `;
+  }).join('');
+}
+
+function editMemoryItem(memId) {
+  const m = (memoryOverviewCache.memories || []).find(x => x.id === memId);
+  if (!m) return;
+  document.getElementById('mem_edit_id').value = m.id;
+  document.getElementById('memFormTitle').textContent = `编辑记忆 (${m.id})`;
+  document.getElementById('mem_scope').value = m.scope || 'group';
+  onMemScopeChange();
+  document.getElementById('mem_scope_id').value = m.scope_id || '';
+  document.getElementById('mem_category').value = m.category || 'fact';
+  document.getElementById('mem_importance').value = String(m.importance || 3);
+  document.getElementById('mem_keywords').value = m.keywords || '';
+  document.getElementById('mem_content').value = m.content || '';
+}
+
+async function saveMemoryItem() {
+  const btn = document.getElementById('btnSaveMemoryItem');
+  const payload = {
+    id: document.getElementById('mem_edit_id').value.trim(),
+    scope: document.getElementById('mem_scope').value,
+    scope_id: document.getElementById('mem_scope_id').value.trim(),
+    category: document.getElementById('mem_category').value,
+    importance: Number(document.getElementById('mem_importance').value || 3),
+    keywords: document.getElementById('mem_keywords').value.trim(),
+    content: document.getElementById('mem_content').value.trim(),
+  };
+  if (!payload.content) return toast('请填写记忆正文', true);
+  if (btn) btn.disabled = true;
+  try {
+    await api('/api/memory/items', { method: 'POST', body: JSON.stringify(payload) });
+    toast(payload.id ? '已更新长期记忆' : '已新增长期记忆');
+    resetMemoryForm();
+    await loadMemoryOverview(false);
+  } catch (e) {
+    toast('保存记忆失败: ' + e.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function deleteMemoryItem(memId) {
+  if (!confirm(`确定删除长期记忆 ${memId} 吗？`)) return;
+  try {
+    await api(`/api/memory/items/${encodeURIComponent(memId)}`, { method: 'DELETE' });
+    toast('已删除记忆');
+    await loadMemoryOverview(false);
+  } catch (e) {
+    toast('删除失败: ' + e.message, true);
+  }
+}
+
+function handleKbFileSelect(ev) {
+  const file = ev.target?.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const titleEl = document.getElementById('kb_doc_title');
+    if (titleEl && !titleEl.value.trim()) {
+      titleEl.value = file.name.replace(/\.[^.]+$/, '');
+    }
+    document.getElementById('kb_doc_content').value = String(reader.result || '');
+    toast(`已载入文件 ${file.name}，点击「切片并入库」完成导入`);
+  };
+  reader.readAsText(file, 'utf-8');
+  ev.target.value = '';
+}
+
+async function importKnowledgeDoc() {
+  const btn = document.getElementById('btnImportKbDoc');
+  const title = document.getElementById('kb_doc_title').value.trim();
+  const content = document.getElementById('kb_doc_content').value.trim();
+  const tags = document.getElementById('kb_doc_tags').value.trim();
+  const scope_id = document.getElementById('kb_doc_scope').value.trim();
+  if (!content) return toast('请先粘贴文档正文或选择本地文件', true);
+  if (btn) { btn.disabled = true; btn.textContent = '切片入库中...'; }
+  try {
+    const res = await api('/api/memory/documents', {
+      method: 'POST',
+      body: JSON.stringify({ title, content, tags, scope_id }),
+    });
+    const doc = res.document || {};
+    toast(`已导入《${doc.title || title}》，切分为 ${doc.chunk_count || 0} 个知识片段` + (res.embed_note ? ` (${res.embed_note})` : ''));
+    document.getElementById('kb_doc_title').value = '';
+    document.getElementById('kb_doc_content').value = '';
+    document.getElementById('kb_doc_tags').value = '';
+    await loadMemoryOverview(false);
+  } catch (e) {
+    toast('导入文档失败: ' + e.message, true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '切片并入库'; }
+  }
+}
+
+function renderKnowledgeDocsList() {
+  const box = document.getElementById('kbDocsList');
+  if (!box) return;
+  const docs = memoryOverviewCache.documents || [];
+  if (!docs.length) {
+    box.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-3);font-size:12.5px;">暂无 RAG 知识库文档，可在上方导入 .md / .txt 资料</div>`;
+    return;
+  }
+  box.innerHTML = docs.map(d => `
+    <div style="border:1px solid var(--border);border-radius:8px;padding:9px 11px;background:var(--surface-2);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+      <div style="min-width:0;">
+        <div style="font-size:13px;font-weight:600;color:var(--text-strong);">${esc(d.title)}</div>
+        <div class="mono" style="font-size:11px;color:var(--text-3);margin-top:2px;">
+          ${d.chunk_count} 切片 (向量 ${d.embedded_chunks}/${d.chunk_count}) · ${d.char_count} 字${d.scope_id ? ' · 作用域 ' + esc(d.scope_id) : ' · 全局'}${d.tags ? ' · ' + esc(d.tags) : ''}
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-shrink:0;">
+        <button type="button" class="sm" onclick="inspectDocChunks('${esc(d.id)}', '${esc(d.title)}')">查看切片</button>
+        <button type="button" class="sm" style="color:var(--err);" onclick="deleteKnowledgeDoc('${esc(d.id)}', '${esc(d.title)}')">删除</button>
+      </div>
+    </div>
+  `).join('');
+}
+
+async function inspectDocChunks(docId, title) {
+  const box = document.getElementById('kbChunksPreview');
+  if (!box) return;
+  try {
+    const res = await api(`/api/memory/documents/${encodeURIComponent(docId)}/chunks`);
+    const chunks = res.chunks || [];
+    box.style.display = 'block';
+    box.innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <strong style="font-size:12.5px;">《${esc(title)}》切片预览（共 ${chunks.length} 块）</strong>
+        <button type="button" class="sm" onclick="document.getElementById('kbChunksPreview').style.display='none'">收起</button>
+      </div>
+      <div style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow-y:auto;">
+        ${chunks.map(c => `
+          <div style="border:1px solid var(--border);border-radius:6px;padding:7px 9px;font-size:12px;background:var(--surface);">
+            <div class="mono" style="font-size:11px;color:var(--text-3);margin-bottom:3px;">Chunk #${c.chunk_index} · ${c.content.length} 字 ${c.has_embedding ? '· 向量已建' : '· 仅BM25'}</div>
+            <div style="white-space:pre-wrap;line-height:1.5;">${esc(c.content)}</div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  } catch (e) {
+    toast('读取切片失败: ' + e.message, true);
+  }
+}
+
+async function deleteKnowledgeDoc(docId, title) {
+  if (!confirm(`确定删除知识库文档《${title}》及其全部切片吗？`)) return;
+  try {
+    await api(`/api/memory/documents/${encodeURIComponent(docId)}`, { method: 'DELETE' });
+    toast(`已删除《${title}》`);
+    const prev = document.getElementById('kbChunksPreview');
+    if (prev) prev.style.display = 'none';
+    await loadMemoryOverview(false);
+  } catch (e) {
+    toast('删除文档失败: ' + e.message, true);
+  }
+}
+
+async function runMemorySearchTest() {
+  const query = document.getElementById('ragTestQuery').value.trim();
+  if (!query) return toast('请输入测试问题或关键词', true);
+  const btn = document.getElementById('btnRunRagTest');
+  const meta = document.getElementById('ragTestMeta');
+  const box = document.getElementById('ragTestResults');
+  if (btn) btn.disabled = true;
+  try {
+    const res = await api('/api/memory/search', {
+      method: 'POST',
+      body: JSON.stringify({
+        query,
+        session_key: document.getElementById('ragTestSession').value.trim(),
+        user_id: document.getElementById('ragTestUser').value.trim(),
+      }),
+    });
+    const mems = res.memories || [];
+    const kbs = res.knowledge || [];
+    meta.textContent = `召回模式: ${res.used_vector ? 'BM25 + 语义向量 RRF 混合' : '纯本地 BM25 词法混合'} · 命中记忆 ${mems.length} 条 · 命中知识切片 ${kbs.length} 条` + (res.embed_error ? ` (向量降级: ${res.embed_error})` : '');
+    const blocks = [];
+    mems.forEach(m => {
+      blocks.push(`
+        <div style="border:1px solid var(--border);border-radius:8px;padding:9px 11px;background:var(--surface-2);">
+          <div class="mono" style="font-size:11px;color:var(--text-3);margin-bottom:4px;">
+            [记忆 · ${esc(m.scope)}/${esc(m.category)}] 综合分=${m.score} · BM25=${m.bm25_score} · Vector=${m.vector_score}
+          </div>
+          <div style="font-size:12.5px;color:var(--text-strong);line-height:1.5;">${esc(m.content)}</div>
+        </div>
+      `);
+    });
+    kbs.forEach(c => {
+      blocks.push(`
+        <div style="border:1px solid var(--border);border-radius:8px;padding:9px 11px;background:var(--surface-2);">
+          <div class="mono" style="font-size:11px;color:var(--text-3);margin-bottom:4px;">
+            [RAG 《${esc(c.title)}》 #${c.chunk_index}] 综合分=${c.score} · BM25=${c.bm25_score} · Vector=${c.vector_score}
+          </div>
+          <div style="font-size:12.5px;color:var(--text-strong);line-height:1.5;white-space:pre-wrap;">${esc(c.content)}</div>
+        </div>
+      `);
+    });
+    box.innerHTML = blocks.length ? blocks.join('') : `<div style="padding:24px;text-align:center;color:var(--text-3);font-size:12.5px;">未命中任何相关记忆或知识库片段</div>`;
+  } catch (e) {
+    toast('召回测试失败: ' + e.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+function fillMemoryConfigForm(cfg) {
+  if (!cfg) return;
+  document.getElementById('mcfg_enabled').checked = cfg.enabled !== false;
+  document.getElementById('mcfg_inject').checked = cfg.inject_into_prompt !== false;
+  document.getElementById('mcfg_auto_extract').checked = cfg.auto_extract_on_compact !== false;
+  document.getElementById('mcfg_extract_model').value = cfg.extract_model || '';
+  document.getElementById('mcfg_extract_min').value = cfg.extract_min_messages ?? 4;
+  document.getElementById('mcfg_mem_topk').value = cfg.recall_memory_top_k ?? 6;
+  document.getElementById('mcfg_kb_topk').value = cfg.recall_knowledge_top_k ?? 4;
+  document.getElementById('mcfg_chunk_size').value = cfg.chunk_size ?? 450;
+  document.getElementById('mcfg_chunk_overlap').value = cfg.chunk_overlap ?? 80;
+  document.getElementById('mcfg_min_score').value = cfg.recall_min_score ?? 0.08;
+  document.getElementById('mcfg_emb_enabled').checked = !!cfg.embedding_enabled;
+  document.getElementById('mcfg_emb_provider').value = cfg.embedding_provider || 'openai_compatible';
+  document.getElementById('mcfg_emb_model').value = cfg.embedding_model || '';
+  document.getElementById('mcfg_emb_base').value = cfg.embedding_api_base || '';
+  document.getElementById('mcfg_emb_key').value = cfg.embedding_api_key || '';
+  document.getElementById('mcfg_emb_proxy').checked = !!cfg.embedding_use_agy_proxy;
+}
+
+function applyEmbeddingPreset(kind) {
+  document.getElementById('mcfg_emb_enabled').checked = true;
+  if (kind === 'ollama') {
+    document.getElementById('mcfg_emb_provider').value = 'openai_compatible';
+    document.getElementById('mcfg_emb_base').value = 'http://127.0.0.1:11434/v1';
+    document.getElementById('mcfg_emb_model').value = 'bge-m3';
+    document.getElementById('mcfg_emb_key').value = '';
+    document.getElementById('mcfg_emb_proxy').checked = false;
+    toast('已填入 Ollama 本地 bge-m3 预设');
+  } else if (kind === 'siliconflow') {
+    document.getElementById('mcfg_emb_provider').value = 'openai_compatible';
+    document.getElementById('mcfg_emb_base').value = 'https://api.siliconflow.cn/v1';
+    document.getElementById('mcfg_emb_model').value = 'BAAI/bge-m3';
+    document.getElementById('mcfg_emb_proxy').checked = false;
+    toast('已填入硅基流动 BAAI/bge-m3 预设，请补充 API Key');
+  } else if (kind === 'gemini') {
+    document.getElementById('mcfg_emb_provider').value = 'gemini';
+    document.getElementById('mcfg_emb_base').value = 'https://generativelanguage.googleapis.com';
+    document.getElementById('mcfg_emb_model').value = 'text-embedding-004';
+    document.getElementById('mcfg_emb_proxy').checked = true;
+    toast('已填入 Gemini Embedding 预设，请补充 API Key');
+  }
+}
+
+function _readMemoryConfigForm() {
+  return {
+    enabled: document.getElementById('mcfg_enabled').checked,
+    inject_into_prompt: document.getElementById('mcfg_inject').checked,
+    auto_extract_on_compact: document.getElementById('mcfg_auto_extract').checked,
+    extract_model: document.getElementById('mcfg_extract_model').value.trim(),
+    extract_min_messages: Number(document.getElementById('mcfg_extract_min').value || 4),
+    recall_memory_top_k: Number(document.getElementById('mcfg_mem_topk').value || 6),
+    recall_knowledge_top_k: Number(document.getElementById('mcfg_kb_topk').value || 4),
+    chunk_size: Number(document.getElementById('mcfg_chunk_size').value || 450),
+    chunk_overlap: Number(document.getElementById('mcfg_chunk_overlap').value || 80),
+    recall_min_score: Number(document.getElementById('mcfg_min_score').value || 0.08),
+    embedding_enabled: document.getElementById('mcfg_emb_enabled').checked,
+    embedding_provider: document.getElementById('mcfg_emb_provider').value,
+    embedding_model: document.getElementById('mcfg_emb_model').value.trim(),
+    embedding_api_base: document.getElementById('mcfg_emb_base').value.trim(),
+    embedding_api_key: document.getElementById('mcfg_emb_key').value.trim(),
+    embedding_use_agy_proxy: document.getElementById('mcfg_emb_proxy').checked,
+  };
+}
+
+async function saveMemoryConfig() {
+  const btn = document.getElementById('btnSaveMemCfg');
+  if (btn) btn.disabled = true;
+  try {
+    await api('/api/memory/config', { method: 'POST', body: JSON.stringify(_readMemoryConfigForm()) });
+    toast('已保存长期记忆与 RAG 配置并热重载');
+    await loadMemoryOverview(false);
+  } catch (e) {
+    toast('保存失败: ' + e.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function testMemoryEmbedding() {
+  const btn = document.getElementById('btnTestEmbedding');
+  const st = document.getElementById('mcfgEmbStatus');
+  if (btn) btn.disabled = true;
+  if (st) st.textContent = '正在探测 Embedding 接口...';
+  try {
+    const res = await api('/api/memory/embedding/test', { method: 'POST', body: JSON.stringify(_readMemoryConfigForm()) });
+    if (res.ok) {
+      if (st) st.textContent = `连接成功 · 模型=${res.model} · 维度=${res.dimension} · 耗时=${res.latency_ms}ms`;
+      toast(`Embedding 测试通过 (${res.dimension} 维, ${res.latency_ms}ms)`);
+    } else {
+      if (st) st.textContent = `测试失败: ${res.error || '未知错误'}`;
+      toast('Embedding 测试失败: ' + (res.error || ''), true);
+    }
+  } catch (e) {
+    if (st) st.textContent = `测试异常: ${e.message}`;
+    toast('测试异常: ' + e.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
+async function reindexMemoryEmbeddings() {
+  const btn = document.getElementById('btnReindexEmbedding');
+  const st = document.getElementById('mcfgEmbStatus');
+  if (btn) { btn.disabled = true; btn.textContent = '重建索引中...'; }
+  try {
+    const res = await api('/api/memory/embedding/reindex', { method: 'POST', body: '{}' });
+    const msg = `向量重建完成: 记忆 ${res.memories_indexed || 0} 条, 知识切片 ${res.chunks_indexed || 0} 块`;
+    if (st) st.textContent = msg;
+    toast(msg);
+    await loadMemoryOverview(false);
+  } catch (e) {
+    if (st) st.textContent = `重建失败: ${e.message}`;
+    toast('重建失败: ' + e.message, true);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = '重建全部向量索引'; }
+  }
 }
 
 (async () => {
