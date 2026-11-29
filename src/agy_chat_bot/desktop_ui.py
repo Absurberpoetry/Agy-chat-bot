@@ -100,6 +100,85 @@ def matches_log_filter(
     return True
 
 
+def apply_windows_rounded_region(hwnd: int, width: int, height: int, radius: int = 18) -> bool:
+    """Clip a native Windows HWND to crisp rounded corners (works on BOTH Windows 10 & Windows 11).
+
+    Pass `radius <= 0` to clear the custom region (e.g. when maximized).
+    """
+    if os.name != "nt" or not hwnd or width <= 0 or height <= 0:
+        return False
+    try:
+        user32 = ctypes.windll.user32
+        gdi32 = ctypes.windll.gdi32
+        if radius <= 0:
+            return bool(user32.SetWindowRgn(ctypes.c_void_p(hwnd), None, True))
+        diam = int(radius) * 2
+        rgn = gdi32.CreateRoundRectRgn(0, 0, int(width) + 1, int(height) + 1, diam, diam)
+        if not rgn:
+            return False
+        # Windows takes ownership of rgn upon successful SetWindowRgn
+        ok = bool(user32.SetWindowRgn(ctypes.c_void_p(hwnd), ctypes.c_void_p(rgn), True))
+        if not ok:
+            gdi32.DeleteObject(ctypes.c_void_p(rgn))
+        return ok
+    except Exception:
+        return False
+
+
+def _configure_frameless_taskbar_window(hwnd: int) -> None:
+    """Ensure a borderless (`overrideredirect`) Tkinter window still shows in Windows taskbar & Alt+Tab."""
+    if os.name != "nt" or not hwnd:
+        return
+    try:
+        user32 = ctypes.windll.user32
+        GWL_STYLE = -16
+        GWL_EXSTYLE = -20
+        WS_MINIMIZEBOX = 0x00020000
+        WS_SYSMENU = 0x00080000
+        WS_EX_APPWINDOW = 0x00040000
+        WS_EX_TOOLWINDOW = 0x00000080
+
+        style = user32.GetWindowLongW(ctypes.c_void_p(hwnd), GWL_STYLE)
+        user32.SetWindowLongW(ctypes.c_void_p(hwnd), GWL_STYLE, style | WS_MINIMIZEBOX | WS_SYSMENU)
+
+        ex_style = user32.GetWindowLongW(ctypes.c_void_p(hwnd), GWL_EXSTYLE)
+        new_ex = (ex_style & ~WS_EX_TOOLWINDOW) | WS_EX_APPWINDOW
+        user32.SetWindowLongW(ctypes.c_void_p(hwnd), GWL_EXSTYLE, new_ex)
+
+        # Apply frame style change without moving/resizing
+        SWP_NOMOVE = 0x0002
+        SWP_NOSIZE = 0x0001
+        SWP_NOZORDER = 0x0004
+        SWP_FRAMECHANGED = 0x0020
+        user32.SetWindowPos(
+            ctypes.c_void_p(hwnd),
+            None,
+            0,
+            0,
+            0,
+            0,
+            SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
+        )
+    except Exception:
+        pass
+
+
+def _get_windows_work_area() -> tuple[int, int, int, int] | None:
+    """Return Windows primary monitor work area (left, top, width, height) excluding taskbar."""
+    if os.name != "nt":
+        return None
+    try:
+        from ctypes import wintypes
+
+        rect = wintypes.RECT()
+        SPI_GETWORKAREA = 0x0030
+        if ctypes.windll.user32.SystemParametersInfoW(SPI_GETWORKAREA, 0, ctypes.byref(rect), 0):
+            return (rect.left, rect.top, rect.right - rect.left, rect.bottom - rect.top)
+    except Exception:
+        pass
+    return None
+
+
 def enable_windows_dark_titlebar(hwnd: int) -> bool:
     """Apply crisp opaque Antigravity light title bar & Win11 rounded corners.
 
@@ -665,10 +744,31 @@ class AgyBotDesktopWindow:
         _enable_windows_dpi_awareness()
         self.root = tk.Tk()
         self.root.title(f"Antigravity · Agy Chat Bot  (PID {self._pid})")
-        self.root.geometry("1120x720")
+        self._corner_radius = 18
+        self._is_maximized = False
+        self._restore_geom = ""
+        self._last_rgn_size: tuple[int, int] = (0, 0)
+        self._drag_offset: tuple[int, int] = (0, 0)
+        self._resize_origin: tuple[int, int, int, int] = (0, 0, 0, 0)
+
+        # Center initial window nicely on screen
+        init_w, init_h = 1120, 720
+        try:
+            sw = self.root.winfo_screenwidth()
+            sh = self.root.winfo_screenheight()
+            ix = max(40, (sw - init_w) // 2)
+            iy = max(30, (sh - init_h) // 2)
+            self.root.geometry(f"{init_w}x{init_h}+{ix}+{iy}")
+        except Exception:
+            self.root.geometry(f"{init_w}x{init_h}")
         self.root.minsize(860, 540)
-        self.root.configure(bg=_AG["bg_soft"])
+        self.root.configure(bg=_AG["border_hi"])
         self.root.protocol("WM_DELETE_WINDOW", self._handle_close_request)
+
+        # Frameless custom rounded window on Windows so corners are truly rounded on BOTH Win10 & Win11!
+        self._frameless = os.name == "nt"
+        if self._frameless:
+            self.root.overrideredirect(True)
 
         # Explicitly 100% solid opaque (NO transparency!)
         with contextlib.suppress(Exception):
@@ -683,14 +783,113 @@ class AgyBotDesktopWindow:
         self._build_ui()
 
         self.root.update_idletasks()
-        with contextlib.suppress(Exception):
-            hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id()) if os.name == "nt" else 0
-            if not enable_windows_dark_titlebar(hwnd):
-                enable_windows_dark_titlebar(self.root.winfo_id())
+        self._native_hwnd = self._resolve_native_hwnd()
+        if self._frameless and self._native_hwnd:
+            _configure_frameless_taskbar_window(self._native_hwnd)
+            # Re-show cleanly so taskbar picks up WS_EX_APPWINDOW immediately
+            with contextlib.suppress(Exception):
+                self.root.withdraw()
+                self.root.deiconify()
+                self.root.update_idletasks()
+                self._native_hwnd = self._resolve_native_hwnd()
+            self._sync_window_region(force=True)
+        elif self._native_hwnd:
+            enable_windows_dark_titlebar(self._native_hwnd)
+
+        self.root.bind("<Configure>", self._on_root_configure)
 
         self._schedule_log_poll()
         self._schedule_status_poll()
         self._schedule_anim_frame()
+
+    def _resolve_native_hwnd(self) -> int:
+        if os.name != "nt":
+            return 0
+        try:
+            wid = self.root.winfo_id()
+            parent = ctypes.windll.user32.GetParent(ctypes.c_void_p(wid))
+            return int(parent or wid)
+        except Exception:
+            return 0
+
+    def _sync_window_region(self, *, force: bool = False) -> None:
+        if not self._frameless:
+            return
+        w = self.root.winfo_width()
+        h = self.root.winfo_height()
+        if w <= 1 or h <= 1:
+            return
+        if not force and (w, h) == self._last_rgn_size:
+            return
+        self._last_rgn_size = (w, h)
+        hwnd = self._native_hwnd or self._resolve_native_hwnd()
+        if hwnd:
+            self._native_hwnd = hwnd
+            r = 0 if self._is_maximized else self._corner_radius
+            apply_windows_rounded_region(hwnd, w, h, radius=r)
+
+    def _on_root_configure(self, _e: Any) -> None:
+        self._sync_window_region(force=False)
+
+    def _start_drag(self, e: Any) -> None:
+        if self._is_maximized:
+            return
+        self._drag_offset = (int(e.x_root - self.root.winfo_x()), int(e.y_root - self.root.winfo_y()))
+
+    def _do_drag(self, e: Any) -> None:
+        if self._is_maximized:
+            return
+        nx = int(e.x_root - self._drag_offset[0])
+        ny = int(e.y_root - self._drag_offset[1])
+        self.root.geometry(f"+{nx}+{ny}")
+
+    def _minimize_window(self) -> None:
+        if self._frameless and os.name == "nt":
+            hwnd = self._native_hwnd or self._resolve_native_hwnd()
+            if hwnd:
+                # SW_MINIMIZE = 6 works seamlessly with WS_EX_APPWINDOW + overrideredirect
+                ctypes.windll.user32.ShowWindow(ctypes.c_void_p(hwnd), 6)
+                return
+        with contextlib.suppress(Exception):
+            self.root.iconify()
+
+    def _toggle_maximize(self) -> None:
+        if self._is_maximized:
+            self._is_maximized = False
+            if self._restore_geom:
+                self.root.geometry(self._restore_geom)
+            self._btn_win_max.set_text("□")
+            self.root.update_idletasks()
+            self._sync_window_region(force=True)
+            return
+
+        self._restore_geom = self.root.geometry()
+        self._is_maximized = True
+        wa = _get_windows_work_area()
+        if wa is not None:
+            lx, ty, ww, wh = wa
+            self.root.geometry(f"{ww}x{wh}+{lx}+{ty}")
+        else:
+            sw = self.root.winfo_screenwidth()
+            sh = self.root.winfo_screenheight()
+            self.root.geometry(f"{sw}x{sh}+0+0")
+        self._btn_win_max.set_text("❐")
+        self.root.update_idletasks()
+        self._sync_window_region(force=True)
+
+    def _start_resize(self, e: Any) -> None:
+        if self._is_maximized:
+            return
+        self._resize_origin = (int(e.x_root), int(e.y_root), self.root.winfo_width(), self.root.winfo_height())
+
+    def _do_resize(self, e: Any) -> None:
+        if self._is_maximized:
+            return
+        ox, oy, ow, oh = self._resize_origin
+        nw = max(860, ow + int(e.x_root - ox))
+        nh = max(540, oh + int(e.y_root - oy))
+        self.root.geometry(f"{nw}x{nh}")
+        self._sync_window_region(force=False)
 
     def _init_particles(self) -> None:
         """Seed minimal anti-gravity geometric particles that gently float upward."""
@@ -781,9 +980,87 @@ class AgyBotDesktopWindow:
         tk = self._tk
         ttk = self._ttk
 
+        # Outer 1px hairline border frame inside rounded Win32 clip region
+        shell = tk.Frame(self.root, bg=_AG["bg_soft"])
+        shell.pack(fill="both", expand=True, padx=1, pady=1)
+
+        # ===== 0. Custom Antigravity Frameless Top Chrome Bar =====
+        if self._frameless:
+            chrome = tk.Frame(shell, bg=_AG["bg"], padx=18, pady=6)
+            chrome.pack(fill="x")
+
+            chrome_left = tk.Frame(chrome, bg=_AG["bg"])
+            chrome_left.pack(side="left", fill="y")
+            lbl_chrome = tk.Label(
+                chrome_left,
+                text="ANTIGRAVITY  ·  AGY CHAT BOT CONSOLE",
+                bg=_AG["bg"],
+                fg=_AG["dim"],
+                font=("Consolas", 8, "bold"),
+            )
+            lbl_chrome.pack(side="left", pady=(2, 0))
+
+            chrome_right = tk.Frame(chrome, bg=_AG["bg"])
+            chrome_right.pack(side="right", fill="y")
+
+            self._btn_win_min = _AntigravityPillButton(
+                chrome_right,
+                tk_mod=tk,
+                text="—",
+                command=self._minimize_window,
+                parent_bg=_AG["bg"],
+                variant="ghost",
+                font=("Microsoft YaHei UI", 8, "bold"),
+                height=24,
+                padx=10,
+                shadow=False,
+                min_width=34,
+            )
+            self._btn_win_min.widget.pack(side="left", padx=(0, 4))
+
+            self._btn_win_max = _AntigravityPillButton(
+                chrome_right,
+                tk_mod=tk,
+                text="□",
+                command=self._toggle_maximize,
+                parent_bg=_AG["bg"],
+                variant="ghost",
+                font=("Microsoft YaHei UI", 8, "bold"),
+                height=24,
+                padx=10,
+                shadow=False,
+                min_width=34,
+            )
+            self._btn_win_max.widget.pack(side="left", padx=(0, 4))
+
+            self._btn_win_close = _AntigravityPillButton(
+                chrome_right,
+                tk_mod=tk,
+                text="✕",
+                command=self._handle_close_request,
+                parent_bg=_AG["bg"],
+                variant="ghost",
+                font=("Microsoft YaHei UI", 8, "bold"),
+                height=24,
+                padx=10,
+                shadow=False,
+                min_width=34,
+            )
+            self._btn_win_close.widget.pack(side="left")
+            self._anim_buttons.extend([self._btn_win_min, self._btn_win_max, self._btn_win_close])
+
+            for drag_w in (chrome, chrome_left, lbl_chrome):
+                drag_w.bind("<ButtonPress-1>", self._start_drag)
+                drag_w.bind("<B1-Motion>", self._do_drag)
+                drag_w.bind("<Double-Button-1>", lambda _e: self._toggle_maximize())
+
         # ===== 1. Crisp Pure-White Antigravity Header =====
-        header = tk.Frame(self.root, bg=_AG["bg"], padx=24, pady=16)
+        header = tk.Frame(shell, bg=_AG["bg"], padx=24, pady=12 if self._frameless else 16)
         header.pack(fill="x")
+        if self._frameless:
+            header.bind("<ButtonPress-1>", self._start_drag)
+            header.bind("<B1-Motion>", self._do_drag)
+            header.bind("<Double-Button-1>", lambda _e: self._toggle_maximize())
 
         left_hdr = tk.Frame(header, bg=_AG["bg"])
         left_hdr.pack(side="left", fill="y")
@@ -910,14 +1187,14 @@ class AgyBotDesktopWindow:
         self._anim_buttons.extend([self._btn_open_webui, self._btn_copy_url, self._btn_open_dir, self._btn_stop])
 
         # ===== Interactive Antigravity Floating Particle Horizon Band =====
-        self._field_cv = tk.Canvas(self.root, height=26, bg=_AG["bg"], highlightthickness=0, bd=0)
+        self._field_cv = tk.Canvas(shell, height=26, bg=_AG["bg"], highlightthickness=0, bd=0)
         self._field_cv.pack(fill="x")
         self._field_cv.bind("<Motion>", self._on_field_motion)
         self._field_cv.bind("<Leave>", self._on_field_leave)
-        tk.Frame(self.root, bg=_AG["border"], height=1).pack(fill="x")
+        tk.Frame(shell, bg=_AG["border"], height=1).pack(fill="x")
 
         # ===== 2. Airy Antigravity Elevated Status Cards =====
-        strip = tk.Frame(self.root, bg=_AG["bg_soft"], padx=24, pady=13)
+        strip = tk.Frame(shell, bg=_AG["bg_soft"], padx=24, pady=13)
         strip.pack(fill="x")
 
         url_wrap, url_box = self._make_ag_card(strip, padx=14, pady=8)
@@ -965,9 +1242,9 @@ class AgyBotDesktopWindow:
         self._lbl_ext.pack(side="right", padx=(10, 0))
 
         # ===== 3. Full-Pill Sliding Filter Toolbar =====
-        toolbar = tk.Frame(self.root, bg=_AG["bg"], padx=24, pady=9)
+        toolbar = tk.Frame(shell, bg=_AG["bg"], padx=24, pady=9)
         toolbar.pack(fill="x")
-        tk.Frame(self.root, bg=_AG["border"], height=1).pack(fill="x")
+        tk.Frame(shell, bg=_AG["border"], height=1).pack(fill="x")
 
         self._seg_level = _SlidingSegmentedControl(
             toolbar,
@@ -1072,9 +1349,9 @@ class AgyBotDesktopWindow:
         self._anim_buttons.extend([self._btn_autoscroll, self._btn_pause, self._btn_clear])
 
         # ===== 4. Clean Opaque Footer (packed before expanding log card) =====
-        footer = tk.Frame(self.root, bg=_AG["bg"], padx=24, pady=8)
+        footer = tk.Frame(shell, bg=_AG["bg"], padx=24, pady=8)
         footer.pack(fill="x", side="bottom")
-        tk.Frame(self.root, bg=_AG["border"], height=1).pack(fill="x", side="bottom")
+        tk.Frame(shell, bg=_AG["border"], height=1).pack(fill="x", side="bottom")
 
         log_hint = str(self._log_file_path) if self._log_file_path else str(self._work_dir / "bot.log")
         self._lbl_footer_left = tk.Label(
@@ -1086,6 +1363,14 @@ class AgyBotDesktopWindow:
         )
         self._lbl_footer_left.pack(side="left")
 
+        if self._frameless:
+            grip = tk.Canvas(footer, width=14, height=14, bg=_AG["bg"], highlightthickness=0, cursor="size_nw_se")
+            grip.pack(side="right", padx=(10, 0))
+            for gx, gy in ((11, 3), (11, 7), (11, 11), (7, 7), (7, 11), (3, 11)):
+                grip.create_oval(gx - 1, gy - 1, gx + 1, gy + 1, fill=_AG["border_hi"], outline="")
+            grip.bind("<ButtonPress-1>", self._start_resize)
+            grip.bind("<B1-Motion>", self._do_resize)
+
         self._lbl_footer_right = tk.Label(
             footer,
             text="最小化可后台常驻  ·  关闭窗口将安全停止服务",
@@ -1096,7 +1381,7 @@ class AgyBotDesktopWindow:
         self._lbl_footer_right.pack(side="right")
 
         # ===== 5. Elevated Pure-White Log Console Card =====
-        log_outer = tk.Frame(self.root, bg=_AG["bg_soft"], padx=24, pady=14)
+        log_outer = tk.Frame(shell, bg=_AG["bg_soft"], padx=24, pady=14)
         log_outer.pack(fill="both", expand=True)
 
         log_sh1 = tk.Frame(log_outer, bg=_AG["shadow_far"])
