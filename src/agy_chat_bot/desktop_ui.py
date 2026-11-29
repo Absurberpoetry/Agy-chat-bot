@@ -4,6 +4,7 @@ import asyncio
 import contextlib
 import ctypes
 import logging
+import math
 import os
 import subprocess
 import sys
@@ -99,20 +100,23 @@ def matches_log_filter(
 
 
 def enable_windows_dark_titlebar(hwnd: int) -> bool:
-    """Apply Windows 10/11 immersive dark title bar, rounded corners, and frosted glass border."""
+    """Apply Windows 10/11 clean light frosted title bar, rounded corners, and monochrome hairline border.
+
+    Function name retained for backwards compatibility with existing callers/tests.
+    """
     if os.name != "nt" or not hwnd:
         return False
     applied = False
     try:
         dwmapi = ctypes.WinDLL("dwmapi", use_last_error=True)
-        val_dark = ctypes.c_int(1)
-        # 20 = DWMWA_USE_IMMERSIVE_DARK_MODE (Win10 2004+/Win11), 19 = older Win10
+        # Light minimalist title bar (0 = light mode)
+        val_light = ctypes.c_int(0)
         for attr in (20, 19):
             res = dwmapi.DwmSetWindowAttribute(
                 ctypes.c_void_p(hwnd),
                 ctypes.c_uint(attr),
-                ctypes.byref(val_dark),
-                ctypes.sizeof(val_dark),
+                ctypes.byref(val_light),
+                ctypes.sizeof(val_light),
             )
             if res == 0:
                 applied = True
@@ -127,8 +131,8 @@ def enable_windows_dark_titlebar(hwnd: int) -> bool:
             ctypes.sizeof(val_round),
         )
 
-        # Win11 frosted hairline border color: DWMWA_BORDER_COLOR (34) = RGB(72,72,82) -> 0x00524848 (BGR)
-        val_border = ctypes.c_uint(0x00524848)
+        # Win11 crisp silver-white hairline border: #d4d4d8 -> 0x00D8D4D4 (BGR)
+        val_border = ctypes.c_uint(0x00D8D4D4)
         dwmapi.DwmSetWindowAttribute(
             ctypes.c_void_p(hwnd),
             ctypes.c_uint(34),
@@ -136,8 +140,8 @@ def enable_windows_dark_titlebar(hwnd: int) -> bool:
             ctypes.sizeof(val_border),
         )
 
-        # Win11 dark caption bar color: DWMWA_CAPTION_COLOR (35) = #101014 -> 0x00141010 (BGR)
-        val_caption = ctypes.c_uint(0x00141010)
+        # Win11 frosted white caption bar: #f7f7f8 -> 0x00F8F7F7 (BGR)
+        val_caption = ctypes.c_uint(0x00F8F7F7)
         dwmapi.DwmSetWindowAttribute(
             ctypes.c_void_p(hwnd),
             ctypes.c_uint(35),
@@ -145,8 +149,17 @@ def enable_windows_dark_titlebar(hwnd: int) -> bool:
             ctypes.sizeof(val_caption),
         )
 
-        # Win11 Acrylic system backdrop hint (best-effort; safely ignored on Win10)
-        val_backdrop = ctypes.c_int(3)  # DWMSBT_TRANSIENTWINDOW (Acrylic)
+        # Win11 crisp black titlebar text: #111111 -> 0x00111111
+        val_text = ctypes.c_uint(0x00111111)
+        dwmapi.DwmSetWindowAttribute(
+            ctypes.c_void_p(hwnd),
+            ctypes.c_uint(36),
+            ctypes.byref(val_text),
+            ctypes.sizeof(val_text),
+        )
+
+        # Win11 Acrylic frosted backdrop hint (safely ignored on Win10)
+        val_backdrop = ctypes.c_int(3)
         dwmapi.DwmSetWindowAttribute(
             ctypes.c_void_p(hwnd),
             ctypes.c_uint(38),
@@ -178,32 +191,36 @@ def _open_path_in_os(target: Path) -> None:
         logger.warning("打开目录失败: %s", exc)
 
 
-# Strictly Monochrome Black & White Frosted Glass Palette
-_C = {
-    "bg": "#0e0e12",            # Deep obsidian canvas
-    "glass_top": "#18181f",     # Misty frosted header / toolbar surface
-    "glass_card": "#202029",    # Frosted charcoal-white tinted glass card
-    "glass_card_hi": "#2a2a35", # Brighter frosted hover surface
-    "glass_log": "#121217",     # Frosted log viewport
-    "specular": "#5a5a6a",      # Crisp white-tinted top glass specular rim
-    "border": "#30303c",        # Subtle frosted glass outline
-    "border_hi": "#626274",     # Highlighted rim on hover
-    "shadow_deep": "#020203",   # Core contact shadow
-    "shadow_mid": "#08080c",    # Mid ambient shadow
-    "shadow_soft": "#101016",   # Outer feathered drop shadow
-    "white": "#f6f6f8",         # Pure crisp white (primary CTA / active pill)
-    "white_hover": "#ffffff",   # Brightest white hover
-    "white_dim": "#dcdce4",     # Subtle pressed white
-    "ink_dark": "#09090b",      # Obsidian text on white buttons
-    "text": "#f4f4f5",          # Primary light text
-    "text_2": "#d4d4d8",        # Secondary crisp light gray
-    "muted": "#a1a1ae",         # Muted silver
-    "dim": "#6e6e7c",           # Dim metadata / timestamps
-    "ok": "#34d399",            # Minimal status dot only
-    "warn": "#e5c07b",          # Champagne warning highlight
-    "err": "#f87171",           # Coral error highlight
-    "err_glass": "#28171a",     # Subtle frosted crimson on danger hover
-    "err_border": "#5c3037",
+def _lerp_hex(c1: str, c2: str, t: float) -> str:
+    """Linearly interpolate between two #RRGGBB colors (pure monochrome interpolation)."""
+    t = max(0.0, min(1.0, t))
+    r1, g1, b1 = int(c1[1:3], 16), int(c1[3:5], 16), int(c1[5:7], 16)
+    r2, g2, b2 = int(c2[1:3], 16), int(c2[3:5], 16), int(c2[5:7], 16)
+    r = int(round(r1 + (r2 - r1) * t))
+    g = int(round(g1 + (g2 - g1) * t))
+    b = int(round(b1 + (b2 - b1) * t))
+    return f"#{r:02x}{g:02x}{b:02x}"
+
+
+# STRICT 100% BLACK & WHITE FROSTED LIGHT PALETTE (Zero chromatic hues anywhere!)
+_BW = {
+    "canvas": "#f3f3f5",        # Soft frosted snow-white base
+    "frost": "#f9f9fa",         # Translucent frosted header / toolbar
+    "surface": "#ffffff",       # Pure white elevated glass card
+    "surface_alt": "#f0f0f3",   # Subtle recessed frosted well (segmented track / search)
+    "surface_log": "#fcfcfd",   # Crisp near-white log paper
+    "border": "#e2e2e6",        # Hairline glass edge
+    "border_strong": "#c8c8cf", # Hover / active glass rim
+    "specular": "#ffffff",      # Top glass highlight reflection
+    "shadow_far": "#eaeaeF",    # Outer feathered ambient shadow
+    "shadow_mid": "#dcdce2",    # Mid elevation drop shadow
+    "shadow_near": "#cacad2",   # Tight contact shadow under lifted buttons
+    "ink": "#111111",           # Pure jet-black primary ink / primary CTA
+    "ink_hover": "#262626",     # Charcoal hover ink
+    "ink_2": "#333338",         # Crisp dark gray body text
+    "muted": "#6e6e77",         # Neutral mid-gray labels
+    "dim": "#9999a3",           # Subtle timestamps & placeholders
+    "pure_white": "#ffffff",
 }
 
 
@@ -232,11 +249,12 @@ def _draw_rounded_rect(
         x1, y1 + r,
         x1, y1,
     ]
-    return int(canvas.create_polygon(pts, smooth=True, splinesteps=16, **kwargs))
+    return int(canvas.create_polygon(pts, smooth=True, splinesteps=18, **kwargs))
 
 
-class _GlassButton:
-    """Rounded frosted-glass button rendered on a Tkinter Canvas with soft multi-layer drop shadow."""
+class _FluidGlassButton:
+    """Pure black-and-white frosted glass button with spring hover lift, soft layered shadows,
+    diagonal light sheen sweep, and expanding ink-ripple click feedback."""
 
     def __init__(
         self,
@@ -246,11 +264,11 @@ class _GlassButton:
         text: str,
         command: Callable[[], None],
         parent_bg: str,
-        variant: str = "glass",  # "white" | "glass" | "danger" | "pill"
+        variant: str = "white",  # "black" | "white" | "ghost"
         font: tuple[Any, ...] = ("Microsoft YaHei UI", 9),
-        height: int = 32,
+        height: int = 34,
         padx: int = 16,
-        radius: int = 9,
+        radius: int = 10,
         shadow: bool = True,
         min_width: int = 0,
     ) -> None:
@@ -265,14 +283,23 @@ class _GlassButton:
         self._radius = radius
         self._shadow = shadow
         self._min_width = min_width
-        self._hovered = False
-        self._pressed = False
-        self._active = False
 
-        pad_b = 7 if shadow else 2
+        # Kinetic animation states
+        self._hover_target = 0.0
+        self._hover_t = 0.0
+        self._press_t = 0.0
+        self._pressed = False
+        self._hovered = False
+        self._sheen_x: float = -1.0  # -1 = idle, 0..1.4 = sweeping light bar
+        self._ripple_t: float = -1.0  # -1 = idle, 0..1 = expanding click ring
+        self._ripple_cx: float = 0.0
+        self._ripple_cy: float = 0.0
+
+        pad_b = 7 if shadow else 3
+        pad_t = 3 if shadow else 2
         pad_x_extra = 6 if shadow else 2
         self._pad_l = pad_x_extra // 2
-        self._pad_t = 1
+        self._pad_t = pad_t
         self._pad_r = pad_x_extra - self._pad_l
         self._pad_b = pad_b
 
@@ -310,33 +337,41 @@ class _GlassButton:
             self.widget.configure(width=new_w)
         self._redraw()
 
-    def set_active(self, active: bool) -> None:
-        self._active = bool(active)
-        self._redraw()
+    def step_animation(self) -> bool:
+        """Advance smooth spring/sheen/ripple animations; returns True if redrawn."""
+        dirty = False
+        diff_h = self._hover_target - self._hover_t
+        if abs(diff_h) > 0.006:
+            self._hover_t += diff_h * 0.24
+            dirty = True
+        elif self._hover_t != self._hover_target:
+            self._hover_t = self._hover_target
+            dirty = True
 
-    def _resolve_colors(self) -> tuple[str, str, str, str]:
-        """Return (fill, outline, top_specular, fg)."""
-        v = self._variant
-        if v == "white" or (v == "pill" and self._active):
-            if self._pressed:
-                return _C["white_dim"], _C["white"], "#ffffff", _C["ink_dark"]
-            if self._hovered:
-                return _C["white_hover"], "#ffffff", "#ffffff", _C["ink_dark"]
-            return _C["white"], "#e4e4ec", "#ffffff", _C["ink_dark"]
+        press_target = 1.0 if self._pressed else 0.0
+        diff_p = press_target - self._press_t
+        if abs(diff_p) > 0.01:
+            self._press_t += diff_p * 0.35
+            dirty = True
+        elif self._press_t != press_target:
+            self._press_t = press_target
+            dirty = True
 
-        if v == "danger":
-            if self._pressed:
-                return "#2d181b", _C["err_border"], "#6e3b42", _C["err"]
-            if self._hovered:
-                return _C["err_glass"], _C["err_border"], "#783f47", _C["err"]
-            return _C["glass_card"], _C["border"], _C["specular"], _C["text_2"]
+        if self._sheen_x >= 0.0:
+            self._sheen_x += 0.075
+            if self._sheen_x > 1.35:
+                self._sheen_x = -1.0
+            dirty = True
 
-        # Default frosted dark glass ("glass" or inactive "pill")
-        if self._pressed:
-            return "#131318", _C["border_hi"], _C["specular"], _C["text"]
-        if self._hovered:
-            return _C["glass_card_hi"], _C["border_hi"], "#686878", _C["white"]
-        return _C["glass_card"], _C["border"], _C["specular"], (_C["text"] if v == "glass" else _C["muted"])
+        if self._ripple_t >= 0.0:
+            self._ripple_t += 0.085
+            if self._ripple_t >= 1.0:
+                self._ripple_t = -1.0
+            dirty = True
+
+        if dirty:
+            self._redraw()
+        return dirty
 
     def _redraw(self) -> None:
         c = self.widget
@@ -344,58 +379,259 @@ class _GlassButton:
         w = int(c.cget("width"))
         h = int(c.cget("height"))
 
-        dy = 1 if self._pressed else 0
+        # Smooth spring lift on hover, subtle press sink on click
+        lift = -1.8 * self._hover_t + 2.2 * self._press_t
         x1 = self._pad_l + 1
-        y1 = self._pad_t + dy
+        y1 = self._pad_t + lift
         x2 = w - self._pad_r - 1
-        y2 = h - self._pad_b - 1 + dy
+        y2 = h - self._pad_b - 1 + lift
         r = self._radius
 
-        fill, outline, spec, fg = self._resolve_colors()
+        # Multi-layer soft floating drop shadow (expands smoothly as button lifts!)
+        if self._shadow:
+            s_grow = self._hover_t * 1.4 - self._press_t * 1.6
+            s_off1 = max(1.0, 2.0 + s_grow * 0.6)
+            s_off2 = max(1.5, 3.8 + s_grow * 1.0)
+            s_off3 = max(2.0, 5.5 + s_grow * 1.3)
+            if self._variant == "black":
+                c_far = _lerp_hex(self._parent_bg, "#c4c4cc", 0.45 + 0.25 * self._hover_t)
+                c_mid = _lerp_hex(self._parent_bg, "#9e9ea8", 0.55 + 0.25 * self._hover_t)
+                c_near = _lerp_hex(self._parent_bg, "#72727c", 0.55 + 0.20 * self._hover_t)
+            else:
+                c_far = _lerp_hex(self._parent_bg, "#dcdce2", 0.55 + 0.25 * self._hover_t)
+                c_mid = _lerp_hex(self._parent_bg, "#cccCd4", 0.55 + 0.25 * self._hover_t)
+                c_near = _lerp_hex(self._parent_bg, "#b8b8c2", 0.50 + 0.20 * self._hover_t)
+            _draw_rounded_rect(c, x1 - 1, y1 + s_off3, x2 + 1, y2 + s_off3, r + 1, fill=c_far, outline="")
+            _draw_rounded_rect(c, x1, y1 + s_off2, x2, y2 + s_off2, r, fill=c_mid, outline="")
+            _draw_rounded_rect(c, x1 + 0.5, y1 + s_off1, x2 - 0.5, y2 + s_off1, r, fill=c_near, outline="")
 
-        # Multi-layer soft floating drop shadow beneath the button
-        if self._shadow and not self._pressed:
-            _draw_rounded_rect(c, x1 - 1, y1 + 5, x2 + 2, y2 + 5, r + 1, fill=_C["shadow_soft"], outline="")
-            _draw_rounded_rect(c, x1, y1 + 3, x2 + 1, y2 + 3, r, fill=_C["shadow_mid"], outline="")
-            _draw_rounded_rect(c, x1, y1 + 2, x2, y2 + 2, r, fill=_C["shadow_deep"], outline="")
-            if self._variant == "white":
-                # Subtle bright white-glass glow rim around elevated white primary CTA
-                _draw_rounded_rect(c, x1 - 1, y1 - 1, x2 + 1, y2 + 1, r + 1, fill="", outline="#525260", width=1)
+        # Interpolated pure B&W button body
+        if self._variant == "black":
+            fill = _lerp_hex("#111111", "#242428", self._hover_t * 0.7)
+            if self._press_t > 0.1:
+                fill = "#000000"
+            outline = _lerp_hex("#111111", "#3a3a42", self._hover_t)
+            spec = _lerp_hex("#38383f", "#666670", self._hover_t)
+            fg = _BW["pure_white"]
+        elif self._variant == "ghost":
+            fill = _lerp_hex(self._parent_bg, "#ffffff", self._hover_t)
+            outline = _lerp_hex(self._parent_bg, "#d4d4dc", self._hover_t)
+            spec = _lerp_hex(self._parent_bg, "#ffffff", self._hover_t)
+            fg = _lerp_hex("#52525b", "#111111", self._hover_t)
+        else:
+            fill = _lerp_hex("#fcfcfd", "#ffffff", self._hover_t)
+            if self._press_t > 0.1:
+                fill = "#ededf0"
+            outline = _lerp_hex("#dcdce2", "#111111", self._hover_t * 0.65)
+            spec = "#ffffff"
+            fg = _lerp_hex("#222226", "#000000", self._hover_t)
 
-        # Main rounded frosted glass body
         _draw_rounded_rect(c, x1, y1, x2, y2, r, fill=fill, outline=outline, width=1)
-
-        # Crisp 1px frosted glass top specular reflection line
+        # Top glass specular reflection rim
         c.create_line(x1 + r, y1 + 1, x2 - r, y1 + 1, fill=spec, width=1)
 
-        # Centered label
+        # Flowing diagonal sheen bar on black primary button hover
+        if self._variant == "black" and 0.0 <= self._sheen_x <= 1.25:
+            bw = x2 - x1
+            sx = x1 + bw * self._sheen_x
+            sw = 18
+            sheen_pts = [
+                max(x1 + 3, sx - sw), y2 - 2,
+                min(x2 - 3, sx - sw + 10), y1 + 2,
+                min(x2 - 3, sx + 10), y1 + 2,
+                max(x1 + 3, sx), y2 - 2,
+            ]
+            c.create_polygon(sheen_pts, fill="#303038", outline="")
+
+        # Expanding monochrome click ripple ring
+        if 0.0 <= self._ripple_t < 1.0:
+            max_r = max(x2 - x1, y2 - y1) * 0.65
+            rad = 4.0 + max_r * (1.0 - (1.0 - self._ripple_t) ** 2)
+            ring_col = _lerp_hex("#ffffff", fill, self._ripple_t) if self._variant == "black" else _lerp_hex("#111111", fill, self._ripple_t)
+            rx1 = max(x1 + 2, self._ripple_cx - rad)
+            ry1 = max(y1 + 2, self._ripple_cy - rad)
+            rx2 = min(x2 - 2, self._ripple_cx + rad)
+            ry2 = min(y2 - 2, self._ripple_cy + rad)
+            if rx2 > rx1 and ry2 > ry1:
+                c.create_oval(rx1, ry1, rx2, ry2, outline=ring_col, width=1.2)
+
         cx = (x1 + x2) / 2.0
         cy = (y1 + y2) / 2.0
         c.create_text(cx, cy, text=self._text, fill=fg, font=self._font)
 
     def _on_enter(self, _e: Any) -> None:
         self._hovered = True
-        self._redraw()
+        self._hover_target = 1.0
+        if self._variant == "black":
+            self._sheen_x = 0.0
 
     def _on_leave(self, _e: Any) -> None:
         self._hovered = False
         self._pressed = False
-        self._redraw()
+        self._hover_target = 0.0
 
-    def _on_press(self, _e: Any) -> None:
+    def _on_press(self, e: Any) -> None:
         self._pressed = True
-        self._redraw()
+        self._ripple_cx = float(getattr(e, "x", 0))
+        self._ripple_cy = float(getattr(e, "y", 0))
+        self._ripple_t = 0.0
 
     def _on_release(self, _e: Any) -> None:
         was_pressed = self._pressed
         self._pressed = False
-        self._redraw()
         if was_pressed and self._hovered:
             self._command()
 
 
+class _SlidingSegmentedControl:
+    """Fluid monochrome segmented control where a floating jet-black pill glides smoothly
+    between options using cubic ease-out motion."""
+
+    def __init__(
+        self,
+        parent: Any,
+        *,
+        tk_mod: Any,
+        items: list[tuple[str, str]],
+        initial_key: str,
+        on_change: Callable[[str], None],
+        parent_bg: str,
+        font: tuple[Any, ...] = ("Microsoft YaHei UI", 8),
+        height: int = 30,
+        padx: int = 12,
+    ) -> None:
+        self._tk = tk_mod
+        self._items = items
+        self._on_change = on_change
+        self._parent_bg = parent_bg
+        self._font = font
+        self._height = height
+        self._padx = padx
+        self._hover_idx: int = -1
+
+        from tkinter import font as tkfont
+
+        f = tkfont.Font(font=font)
+        self._rects: list[tuple[float, float, str, str]] = []
+        cur_x = 4.0
+        for key, label in items:
+            w = max(44.0, float(f.measure(label)) + padx * 2)
+            self._rects.append((cur_x, cur_x + w, key, label))
+            cur_x += w + 2.0
+        self._total_w = int(cur_x + 2.0)
+
+        self._selected_idx = 0
+        for i, (_, _, k, _) in enumerate(self._rects):
+            if k == initial_key:
+                self._selected_idx = i
+                break
+
+        x1, x2, _, _ = self._rects[self._selected_idx]
+        self._pill_x1 = x1
+        self._pill_x2 = x2
+        self._target_x1 = x1
+        self._target_x2 = x2
+
+        self.widget = tk_mod.Canvas(
+            parent,
+            width=self._total_w,
+            height=height + 4,
+            bg=parent_bg,
+            highlightthickness=0,
+            bd=0,
+            cursor="hand2",
+        )
+        self._redraw()
+        self.widget.bind("<Motion>", self._on_motion)
+        self.widget.bind("<Leave>", self._on_leave)
+        self.widget.bind("<Button-1>", self._on_click)
+
+    def select(self, key: str, *, animate: bool = True) -> None:
+        for i, (x1, x2, k, _) in enumerate(self._rects):
+            if k == key:
+                self._selected_idx = i
+                self._target_x1 = x1
+                self._target_x2 = x2
+                if not animate:
+                    self._pill_x1 = x1
+                    self._pill_x2 = x2
+                self._redraw()
+                return
+
+    def step_animation(self) -> bool:
+        d1 = self._target_x1 - self._pill_x1
+        d2 = self._target_x2 - self._pill_x2
+        if abs(d1) > 0.35 or abs(d2) > 0.35:
+            self._pill_x1 += d1 * 0.28
+            self._pill_x2 += d2 * 0.28
+            self._redraw()
+            return True
+        if self._pill_x1 != self._target_x1 or self._pill_x2 != self._target_x2:
+            self._pill_x1 = self._target_x1
+            self._pill_x2 = self._target_x2
+            self._redraw()
+            return True
+        return False
+
+    def _redraw(self) -> None:
+        c = self.widget
+        c.delete("all")
+        w = self._total_w
+        h = self._height
+
+        # Frosted recessed glass track with subtle inner rim
+        _draw_rounded_rect(c, 1, 2, w - 1, h + 2, 9, fill=_BW["surface_alt"], outline=_BW["border"], width=1)
+
+        # Hover highlight ghost behind hovered unselected item
+        if 0 <= self._hover_idx < len(self._rects) and self._hover_idx != self._selected_idx:
+            hx1, hx2, _, _ = self._rects[self._hover_idx]
+            _draw_rounded_rect(c, hx1, 5, hx2, h - 1, 7, fill="#e6e6eb", outline="")
+
+        # Floating jet-black active pill with soft drop shadow
+        _draw_rounded_rect(c, self._pill_x1, 6, self._pill_x2, h + 1, 7, fill="#c4c4cc", outline="")
+        _draw_rounded_rect(c, self._pill_x1, 4, self._pill_x2, h - 1, 7, fill=_BW["ink"], outline="#111111", width=1)
+        c.create_line(self._pill_x1 + 7, 5, self._pill_x2 - 7, 5, fill="#383840", width=1)
+
+        # Labels (dynamically white where overlapped by gliding black pill!)
+        cy = (4 + h - 1) / 2.0
+        for i, (x1, x2, _, label) in enumerate(self._rects):
+            cx = (x1 + x2) / 2.0
+            in_pill = self._pill_x1 <= cx <= self._pill_x2
+            if in_pill:
+                fg = _BW["pure_white"]
+            elif i == self._hover_idx:
+                fg = _BW["ink"]
+            else:
+                fg = _BW["muted"]
+            c.create_text(cx, cy, text=label, fill=fg, font=self._font)
+
+    def _hit_index(self, x: float) -> int:
+        for i, (x1, x2, _, _) in enumerate(self._rects):
+            if x1 <= x <= x2:
+                return i
+        return -1
+
+    def _on_motion(self, e: Any) -> None:
+        idx = self._hit_index(float(e.x))
+        if idx != self._hover_idx:
+            self._hover_idx = idx
+            self._redraw()
+
+    def _on_leave(self, _e: Any) -> None:
+        if self._hover_idx != -1:
+            self._hover_idx = -1
+            self._redraw()
+
+    def _on_click(self, e: Any) -> None:
+        idx = self._hit_index(float(e.x))
+        if idx >= 0:
+            _, _, key, _ = self._rects[idx]
+            self.select(key, animate=True)
+            self._on_change(key)
+
+
 class AgyBotDesktopWindow:
-    """Monochrome Black & White Frosted-Glass Desktop Console for Agy Chat Bot."""
+    """Pure Monochrome Black & White Frosted-Glass Dynamic Minimalist Console for Agy Chat Bot."""
 
     MAX_VISIBLE_LINES = 2000
     _SEARCH_PLACEHOLDER = "搜索日志关键词..."
@@ -437,17 +673,23 @@ class AgyBotDesktopWindow:
         self._search_var_text = ""
         self._search_has_placeholder = True
 
+        # Dynamic motion state
+        self._anim_phase = 0.0
+        self._flow_boost = 0.0  # spikes smoothly when new logs arrive
+        self._anim_buttons: list[_FluidGlassButton] = []
+        self._anim_segments: list[_SlidingSegmentedControl] = []
+
         _enable_windows_dpi_awareness()
         self.root = tk.Tk()
-        self.root.title(f"Agy Chat Bot 控制台  ·  PID {self._pid}")
-        self.root.geometry("1080x700")
-        self.root.minsize(820, 500)
-        self.root.configure(bg=_C["bg"])
+        self.root.title(f"Agy Chat Bot  ·  PID {self._pid}")
+        self.root.geometry("1100x710")
+        self.root.minsize(840, 520)
+        self.root.configure(bg=_BW["canvas"])
         self.root.protocol("WM_DELETE_WINDOW", self._handle_close_request)
 
-        # Subtle frosted-glass window translucency so desktop wallpaper softly bleeds through
+        # Frosted white translucency so wallpaper gently diffuses through
         with contextlib.suppress(Exception):
-            self.root.attributes("-alpha", 0.91)
+            self.root.attributes("-alpha", 0.94)
 
         self._icon_img = self._build_window_icon()
         if self._icon_img is not None:
@@ -457,7 +699,7 @@ class AgyBotDesktopWindow:
         self._setup_styles()
         self._build_ui()
 
-        # Apply native Windows dark titlebar + rounded corners + hairline border
+        # Apply Windows light frosted titlebar + rounded corners + silver hairline border
         self.root.update_idletasks()
         with contextlib.suppress(Exception):
             hwnd = ctypes.windll.user32.GetParent(self.root.winfo_id()) if os.name == "nt" else 0
@@ -466,20 +708,15 @@ class AgyBotDesktopWindow:
 
         self._schedule_log_poll()
         self._schedule_status_poll()
+        self._schedule_anim_frame()
 
     def _build_window_icon(self) -> Any:
-        """Draw a crisp 32x32 monochrome Agy 'A' emblem using stdlib PhotoImage."""
+        """Draw a crisp 32x32 pure white-on-black Agy 'A' emblem using stdlib PhotoImage."""
         tk = self._tk
         try:
             size = 32
             img = tk.PhotoImage(width=size, height=size)
-            img.put(_C["bg"], to=(0, 0, size, size))
-            for x in range(2, size - 2):
-                img.put(_C["specular"], (x, 2))
-                img.put(_C["border"], (x, size - 3))
-            for y in range(2, size - 2):
-                img.put(_C["border"], (2, y))
-                img.put(_C["border"], (size - 3, y))
+            img.put("#111111", to=(0, 0, size, size))
             cx = 15.5
             for y in range(6, 26):
                 t = (y - 6) / 19.0
@@ -488,8 +725,7 @@ class AgyBotDesktopWindow:
                 for x in range(5, 27):
                     dx = abs(x - cx)
                     if dx <= outer_half and (inner_half < 0 or dx >= inner_half):
-                        color = "#ffffff" if t < 0.45 else "#dcdce2"
-                        img.put(color, (x, y))
+                        img.put("#ffffff", (x, y))
             return img
         except Exception:
             return None
@@ -499,10 +735,9 @@ class AgyBotDesktopWindow:
         style = ttk.Style(self.root)
         with contextlib.suppress(Exception):
             style.theme_use("clam")
-        # Minimal monochrome flat scrollbar (no clunky grey arrow buttons)
         with contextlib.suppress(Exception):
             style.layout(
-                "Glass.Vertical.TScrollbar",
+                "Mono.Vertical.TScrollbar",
                 [
                     (
                         "Vertical.Scrollbar.trough",
@@ -516,91 +751,89 @@ class AgyBotDesktopWindow:
                 ],
             )
         style.configure(
-            "Glass.Vertical.TScrollbar",
-            background="#32323d",
-            troughcolor=_C["glass_log"],
-            bordercolor=_C["glass_log"],
-            lightcolor="#3f3f4c",
-            darkcolor="#23232b",
+            "Mono.Vertical.TScrollbar",
+            background="#d0d0d7",
+            troughcolor=_BW["surface_log"],
+            bordercolor=_BW["surface_log"],
+            lightcolor="#dcdce2",
+            darkcolor="#c2c2ca",
             relief="flat",
-            width=9,
+            width=8,
         )
         style.map(
-            "Glass.Vertical.TScrollbar",
-            background=[("active", "#525260"), ("pressed", "#d4d4d8")],
+            "Mono.Vertical.TScrollbar",
+            background=[("active", "#8e8e98"), ("pressed", "#111111")],
         )
 
-    def _make_glass_card(self, parent: Any, *, padx: int = 12, pady: int = 6) -> tuple[Any, Any]:
-        """Build a frosted-glass panel with subtle bottom drop shadow and crisp 1px top specular edge."""
+    def _make_frosted_card(self, parent: Any, *, padx: int = 14, pady: int = 7) -> tuple[Any, Any]:
+        """Build an elevated pure-white frosted glass card with multi-layer monochrome shadow."""
         tk = self._tk
-        shadow_wrap = tk.Frame(parent, bg=_C["shadow_deep"], padx=0, pady=0)
-        card_border = tk.Frame(shadow_wrap, bg=_C["border"], padx=1, pady=1)
-        card_border.pack(fill="both", expand=True, padx=(0, 1), pady=(0, 2))
-        # Specular highlight bar along the very top inside edge
-        tk.Frame(card_border, bg=_C["specular"], height=1).pack(fill="x", side="top")
-        inner = tk.Frame(card_border, bg=_C["glass_card"], padx=padx, pady=pady)
+        outer = tk.Frame(parent, bg=_BW["shadow_far"])
+        mid = tk.Frame(outer, bg=_BW["shadow_mid"])
+        mid.pack(fill="both", expand=True, padx=(0, 1), pady=(0, 2))
+        rim = tk.Frame(mid, bg=_BW["border"], padx=1, pady=1)
+        rim.pack(fill="both", expand=True, padx=(0, 1), pady=(0, 1))
+        inner = tk.Frame(rim, bg=_BW["surface"], padx=padx, pady=pady)
         inner.pack(fill="both", expand=True)
-        return shadow_wrap, inner
+        return outer, inner
 
     def _build_ui(self) -> None:
         tk = self._tk
         ttk = self._ttk
 
-        # Subtle top glass specular highlight across the whole window
-        tk.Frame(self.root, bg=_C["specular"], height=1).pack(fill="x")
+        # Crisp pure-white top specular border
+        tk.Frame(self.root, bg=_BW["specular"], height=1).pack(fill="x")
 
-        # ===== 1. Frosted Monochrome Header Bar =====
-        header = tk.Frame(self.root, bg=_C["glass_top"], padx=18, pady=13)
+        # ===== 1. White Frosted Minimalist Header =====
+        header = tk.Frame(self.root, bg=_BW["frost"], padx=20, pady=14)
         header.pack(fill="x")
-        tk.Frame(self.root, bg=_C["border"], height=1).pack(fill="x")
 
-        left_hdr = tk.Frame(header, bg=_C["glass_top"])
+        left_hdr = tk.Frame(header, bg=_BW["frost"])
         left_hdr.pack(side="left", fill="y")
 
-        # Glass framed Agy 'A' logo with soft shadow
-        logo_cv = tk.Canvas(left_hdr, width=40, height=40, bg=_C["glass_top"], highlightthickness=0)
-        logo_cv.pack(side="left", padx=(0, 12))
-        _draw_rounded_rect(logo_cv, 3, 5, 37, 39, 9, fill=_C["shadow_deep"], outline="")
-        _draw_rounded_rect(logo_cv, 2, 2, 36, 36, 9, fill=_C["glass_card"], outline=_C["border_hi"], width=1)
-        logo_cv.create_line(10, 3, 28, 3, fill="#686878", width=1)
-        logo_cv.create_polygon(19, 8, 28, 29, 23, 29, 19, 20, 15, 29, 10, 29, fill=_C["white"], smooth=False)
+        # Elevated Jet-Black rounded Agy 'A' emblem with floating shadow
+        logo_cv = tk.Canvas(left_hdr, width=44, height=44, bg=_BW["frost"], highlightthickness=0)
+        logo_cv.pack(side="left", padx=(0, 14))
+        _draw_rounded_rect(logo_cv, 4, 7, 40, 43, 11, fill=_BW["shadow_mid"], outline="")
+        _draw_rounded_rect(logo_cv, 3, 5, 39, 41, 11, fill=_BW["shadow_near"], outline="")
+        _draw_rounded_rect(logo_cv, 2, 2, 38, 38, 11, fill=_BW["ink"], outline="#111111", width=1)
+        logo_cv.create_line(11, 3, 29, 3, fill="#44444c", width=1)
+        logo_cv.create_polygon(20, 9, 29, 30, 24, 30, 20, 21, 16, 30, 11, 30, fill="#ffffff", smooth=False)
 
-        title_col = tk.Frame(left_hdr, bg=_C["glass_top"])
+        title_col = tk.Frame(left_hdr, bg=_BW["frost"])
         title_col.pack(side="left")
 
-        title_row = tk.Frame(title_col, bg=_C["glass_top"])
+        title_row = tk.Frame(title_col, bg=_BW["frost"])
         title_row.pack(anchor="w")
         tk.Label(
             title_row,
             text="Agy Chat Bot",
-            bg=_C["glass_top"],
-            fg=_C["white"],
+            bg=_BW["frost"],
+            fg=_BW["ink"],
             font=("Microsoft YaHei UI", 13, "bold"),
         ).pack(side="left")
 
-        # Frosted monochrome status capsule
+        # Dynamic Breathing Monochrome Status Pill (pure B&W pulsing sonar ring!)
+        pill_shadow = tk.Frame(title_row, bg=_BW["shadow_mid"])
+        pill_shadow.pack(side="left", padx=(12, 0))
         pill_frame = tk.Frame(
-            title_row,
-            bg=_C["glass_card"],
-            highlightbackground=_C["border_hi"],
+            pill_shadow,
+            bg=_BW["surface"],
+            highlightbackground=_BW["border"],
             highlightthickness=1,
-            padx=8,
+            padx=9,
             pady=2,
         )
-        pill_frame.pack(side="left", padx=(12, 0))
-        self._status_dot = tk.Label(
-            pill_frame,
-            text="●",
-            bg=_C["glass_card"],
-            fg=_C["warn"],
-            font=("Microsoft YaHei UI", 8),
-        )
-        self._status_dot.pack(side="left", padx=(0, 4))
+        pill_frame.pack(padx=(0, 1), pady=(0, 1))
+
+        self._pulse_cv = tk.Canvas(pill_frame, width=16, height=16, bg=_BW["surface"], highlightthickness=0)
+        self._pulse_cv.pack(side="left", padx=(0, 4))
+
         self._status_pill = tk.Label(
             pill_frame,
             text="启动中",
-            bg=_C["glass_card"],
-            fg=_C["text"],
+            bg=_BW["surface"],
+            fg=_BW["ink"],
             font=("Microsoft YaHei UI", 8, "bold"),
         )
         self._status_pill.pack(side="left")
@@ -608,109 +841,116 @@ class AgyBotDesktopWindow:
         self._sub_meta = tk.Label(
             title_col,
             text=f"PID {self._pid}  ·  运行 00:00:00",
-            bg=_C["glass_top"],
-            fg=_C["muted"],
+            bg=_BW["frost"],
+            fg=_BW["muted"],
             font=("Consolas", 9),
         )
         self._sub_meta.pack(anchor="w", pady=(3, 0))
 
-        # Header Right Action Buttons (White elevated primary CTA + frosted glass shadow buttons)
-        right_hdr = tk.Frame(header, bg=_C["glass_top"])
+        # Header Right Fluid Shadow Buttons (Jet-Black elevated primary + Pure White frosted secondaries)
+        right_hdr = tk.Frame(header, bg=_BW["frost"])
         right_hdr.pack(side="right", fill="y", pady=(2, 0))
 
-        self._btn_open_webui = _GlassButton(
+        self._btn_open_webui = _FluidGlassButton(
             right_hdr,
             tk_mod=tk,
             text="进入 WebUI  ↗",
             command=self._open_webui,
-            parent_bg=_C["glass_top"],
-            variant="white",
+            parent_bg=_BW["frost"],
+            variant="black",
             font=("Microsoft YaHei UI", 9, "bold"),
             height=34,
             padx=18,
-            radius=9,
+            radius=10,
             shadow=True,
         )
         self._btn_open_webui.widget.pack(side="left", padx=(0, 8))
 
-        self._btn_copy_url = _GlassButton(
+        self._btn_copy_url = _FluidGlassButton(
             right_hdr,
             tk_mod=tk,
             text="复制地址",
             command=self._copy_webui_url,
-            parent_bg=_C["glass_top"],
-            variant="glass",
+            parent_bg=_BW["frost"],
+            variant="white",
             height=34,
-            padx=13,
-            radius=9,
+            padx=14,
+            radius=10,
             shadow=True,
-            min_width=82,
+            min_width=84,
         )
         self._btn_copy_url.widget.pack(side="left", padx=(0, 8))
 
-        self._btn_open_dir = _GlassButton(
+        self._btn_open_dir = _FluidGlassButton(
             right_hdr,
             tk_mod=tk,
             text="日志目录",
             command=self._open_log_dir,
-            parent_bg=_C["glass_top"],
-            variant="glass",
+            parent_bg=_BW["frost"],
+            variant="white",
             height=34,
-            padx=13,
-            radius=9,
+            padx=14,
+            radius=10,
             shadow=True,
         )
         self._btn_open_dir.widget.pack(side="left", padx=(0, 8))
 
-        self._btn_stop = _GlassButton(
+        self._btn_stop = _FluidGlassButton(
             right_hdr,
             tk_mod=tk,
-            text="停止并退出",
+            text="停止退出",
             command=self._handle_close_request,
-            parent_bg=_C["glass_top"],
-            variant="danger",
+            parent_bg=_BW["frost"],
+            variant="white",
             height=34,
-            padx=13,
-            radius=9,
+            padx=14,
+            radius=10,
             shadow=True,
         )
         self._btn_stop.widget.pack(side="left")
 
-        # ===== 2. Frosted Glass Runtime Status Cards =====
-        strip = tk.Frame(self.root, bg=_C["bg"], padx=18, pady=10)
+        self._anim_buttons.extend([self._btn_open_webui, self._btn_copy_url, self._btn_open_dir, self._btn_stop])
+
+        # ===== Dynamic Flowing Monochrome Kinetic Ribbon (responds to live logs!) =====
+        self._ribbon_cv = tk.Canvas(self.root, height=10, bg=_BW["frost"], highlightthickness=0, bd=0)
+        self._ribbon_cv.pack(fill="x")
+        tk.Frame(self.root, bg=_BW["border"], height=1).pack(fill="x")
+
+        # ===== 2. Elevated Frosted White Status Cards =====
+        strip = tk.Frame(self.root, bg=_BW["canvas"], padx=20, pady=12)
         strip.pack(fill="x")
 
-        url_wrap, url_box = self._make_glass_card(strip, padx=12, pady=6)
+        url_wrap, url_box = self._make_frosted_card(strip, padx=13, pady=7)
         url_wrap.pack(side="left", padx=(0, 10))
-        tk.Label(url_box, text="WEBUI", bg=_C["glass_card"], fg=_C["dim"], font=("Consolas", 8, "bold")).pack(side="left", padx=(0, 8))
+        tk.Label(url_box, text="WEBUI", bg=_BW["surface"], fg=_BW["dim"], font=("Consolas", 8, "bold")).pack(side="left", padx=(0, 8))
         self._lbl_url = tk.Label(
             url_box,
             text=self._webui_url,
-            bg=_C["glass_card"],
-            fg=_C["white"],
+            bg=_BW["surface"],
+            fg=_BW["ink"],
             font=("Consolas", 9, "underline"),
             cursor="hand2",
         )
         self._lbl_url.pack(side="left")
         self._lbl_url.bind("<Button-1>", lambda _e: self._open_webui())
-        self._lbl_url.bind("<Enter>", lambda _e: self._lbl_url.configure(fg=_C["white_hover"]))
-        self._lbl_url.bind("<Leave>", lambda _e: self._lbl_url.configure(fg=_C["white"]))
+        self._lbl_url.bind("<Enter>", lambda _e: self._lbl_url.configure(fg="#44444c"))
+        self._lbl_url.bind("<Leave>", lambda _e: self._lbl_url.configure(fg=_BW["ink"]))
 
-        model_wrap, model_box = self._make_glass_card(strip, padx=12, pady=6)
+        model_wrap, model_box = self._make_frosted_card(strip, padx=13, pady=7)
         model_wrap.pack(side="left", padx=(0, 10))
-        tk.Label(model_box, text="MODEL", bg=_C["glass_card"], fg=_C["dim"], font=("Consolas", 8, "bold")).pack(side="left", padx=(0, 8))
-        self._lbl_model = tk.Label(model_box, text="-", bg=_C["glass_card"], fg=_C["text_2"], font=("Consolas", 9))
+        tk.Label(model_box, text="MODEL", bg=_BW["surface"], fg=_BW["dim"], font=("Consolas", 8, "bold")).pack(side="left", padx=(0, 8))
+        self._lbl_model = tk.Label(model_box, text="-", bg=_BW["surface"], fg=_BW["ink_2"], font=("Consolas", 9))
         self._lbl_model.pack(side="left")
 
-        plat_wrap, plat_box = self._make_glass_card(strip, padx=12, pady=6)
+        plat_wrap, plat_box = self._make_frosted_card(strip, padx=13, pady=7)
         plat_wrap.pack(side="left", fill="x", expand=True)
-        tk.Label(plat_box, text="CLIENTS", bg=_C["glass_card"], fg=_C["dim"], font=("Consolas", 8, "bold")).pack(side="left", padx=(0, 8))
+        tk.Label(plat_box, text="CLIENTS", bg=_BW["surface"], fg=_BW["dim"], font=("Consolas", 8, "bold")).pack(side="left", padx=(0, 8))
         self._lbl_platforms = tk.Label(
             plat_box,
             text="等待连接...",
-            bg=_C["glass_card"],
-            fg=_C["text_2"],
-            font=("Microsoft YaHei UI", 9),
+            bg=_BW["surface"],
+            fg=_BW["ink"],
+            font=("Microsoft YaHei UI", 9, "bold"),
             anchor="w",
         )
         self._lbl_platforms.pack(side="left", fill="x", expand=True)
@@ -718,79 +958,66 @@ class AgyBotDesktopWindow:
         self._lbl_ext = tk.Label(
             plat_box,
             text="",
-            bg=_C["glass_card"],
-            fg=_C["muted"],
+            bg=_BW["surface"],
+            fg=_BW["muted"],
             font=("Microsoft YaHei UI", 8),
         )
         self._lbl_ext.pack(side="right", padx=(10, 0))
 
-        # ===== 3. Monochrome Filter & Action Toolbar =====
-        toolbar_outer = tk.Frame(self.root, bg=_C["glass_top"], padx=18, pady=7)
-        toolbar_outer.pack(fill="x")
-        tk.Frame(self.root, bg=_C["border"], height=1).pack(fill="x")
+        # ===== 3. Fluid Sliding-Pill Filter Toolbar =====
+        toolbar = tk.Frame(self.root, bg=_BW["frost"], padx=20, pady=8)
+        toolbar.pack(fill="x")
+        tk.Frame(self.root, bg=_BW["border"], height=1).pack(fill="x")
 
-        self._level_btns: dict[str, _GlassButton] = {}
-        lvl_grp = tk.Frame(toolbar_outer, bg=_C["glass_top"])
-        lvl_grp.pack(side="left")
-        for key, label in (("ALL", "全部"), ("INFO", "INFO"), ("WARNING", "WARN"), ("ERROR", "ERROR")):
-            gb = _GlassButton(
-                lvl_grp,
-                tk_mod=tk,
-                text=label,
-                command=lambda k=key: self._set_level_filter(k),
-                parent_bg=_C["glass_top"],
-                variant="pill",
-                font=("Consolas", 8, "bold"),
-                height=26,
-                padx=10,
-                radius=7,
-                shadow=True,
-            )
-            gb.widget.pack(side="left", padx=(0, 5))
-            self._level_btns[key] = gb
+        self._seg_level = _SlidingSegmentedControl(
+            toolbar,
+            tk_mod=tk,
+            items=[("ALL", "全部"), ("INFO", "INFO"), ("WARNING", "WARN"), ("ERROR", "ERROR")],
+            initial_key="ALL",
+            on_change=self._set_level_filter,
+            parent_bg=_BW["frost"],
+            font=("Consolas", 8, "bold"),
+            height=29,
+            padx=11,
+        )
+        self._seg_level.widget.pack(side="left", padx=(0, 10))
 
-        tk.Frame(toolbar_outer, bg=_C["border"], width=1, height=18).pack(side="left", padx=8)
+        self._seg_tag = _SlidingSegmentedControl(
+            toolbar,
+            tk_mod=tk,
+            items=[("all", "全部标签"), ("tool", "工具"), ("mcp", "MCP"), ("subagent", "子代理"), ("plugin", "插件")],
+            initial_key="all",
+            on_change=self._set_tag_filter,
+            parent_bg=_BW["frost"],
+            font=("Microsoft YaHei UI", 8),
+            height=29,
+            padx=10,
+        )
+        self._seg_tag.widget.pack(side="left")
 
-        self._tag_btns: dict[str, _GlassButton] = {}
-        tag_grp = tk.Frame(toolbar_outer, bg=_C["glass_top"])
-        tag_grp.pack(side="left")
-        for key, label in (("all", "全部标签"), ("tool", "工具"), ("mcp", "MCP"), ("subagent", "子代理"), ("plugin", "插件")):
-            gb = _GlassButton(
-                tag_grp,
-                tk_mod=tk,
-                text=label,
-                command=lambda k=key: self._set_tag_filter(k),
-                parent_bg=_C["glass_top"],
-                variant="pill",
-                font=("Microsoft YaHei UI", 8),
-                height=26,
-                padx=9,
-                radius=7,
-                shadow=False,
-            )
-            gb.widget.pack(side="left", padx=(0, 5))
-            self._tag_btns[key] = gb
+        self._anim_segments.extend([self._seg_level, self._seg_tag])
 
-        # Right side of toolbar: frosted search box + compact shadow buttons
-        right_tb = tk.Frame(toolbar_outer, bg=_C["glass_top"])
+        # Right side: frosted search pill + fluid control buttons
+        right_tb = tk.Frame(toolbar, bg=_BW["frost"])
         right_tb.pack(side="right")
 
         search_wrap = tk.Frame(
             right_tb,
-            bg=_C["glass_card"],
-            highlightbackground=_C["border"],
+            bg=_BW["surface"],
+            highlightbackground=_BW["border"],
             highlightthickness=1,
-            padx=8,
-            pady=2,
+            padx=10,
+            pady=3,
         )
         search_wrap.pack(side="left", padx=(0, 8))
+        self._search_wrap = search_wrap
         self._search_var = tk.StringVar(value=self._SEARCH_PLACEHOLDER)
         self._search_entry = tk.Entry(
             search_wrap,
             textvariable=self._search_var,
-            bg=_C["glass_card"],
-            fg=_C["dim"],
-            insertbackground=_C["white"],
+            bg=_BW["surface"],
+            fg=_BW["dim"],
+            insertbackground=_BW["ink"],
             relief="flat",
             bd=0,
             font=("Microsoft YaHei UI", 8),
@@ -801,129 +1028,64 @@ class AgyBotDesktopWindow:
         self._search_entry.bind("<FocusOut>", self._on_search_focus_out)
         self._search_var.trace_add("write", lambda *_: self._on_search_changed())
 
-        self._btn_autoscroll = _GlassButton(
+        self._btn_autoscroll = _FluidGlassButton(
             right_tb,
             tk_mod=tk,
             text="滚底: 开",
             command=self._toggle_autoscroll,
-            parent_bg=_C["glass_top"],
-            variant="glass",
+            parent_bg=_BW["frost"],
+            variant="white",
             font=("Microsoft YaHei UI", 8),
-            height=26,
+            height=28,
             padx=10,
-            radius=7,
+            radius=8,
             shadow=True,
         )
         self._btn_autoscroll.widget.pack(side="left", padx=(0, 6))
 
-        self._btn_pause = _GlassButton(
+        self._btn_pause = _FluidGlassButton(
             right_tb,
             tk_mod=tk,
             text="暂停",
             command=self._toggle_pause,
-            parent_bg=_C["glass_top"],
-            variant="glass",
+            parent_bg=_BW["frost"],
+            variant="white",
             font=("Microsoft YaHei UI", 8),
-            height=26,
+            height=28,
             padx=10,
-            radius=7,
+            radius=8,
             shadow=True,
         )
         self._btn_pause.widget.pack(side="left", padx=(0, 6))
 
-        self._btn_clear = _GlassButton(
+        self._btn_clear = _FluidGlassButton(
             right_tb,
             tk_mod=tk,
             text="清空",
             command=self._clear_log_view,
-            parent_bg=_C["glass_top"],
-            variant="glass",
+            parent_bg=_BW["frost"],
+            variant="ghost",
             font=("Microsoft YaHei UI", 8),
-            height=26,
+            height=28,
             padx=10,
-            radius=7,
+            radius=8,
             shadow=False,
         )
         self._btn_clear.widget.pack(side="left")
 
-        self._refresh_filter_buttons()
+        self._anim_buttons.extend([self._btn_autoscroll, self._btn_pause, self._btn_clear])
 
-        # ===== 4. Frosted Glass Log Panel =====
-        log_outer = tk.Frame(self.root, bg=_C["bg"], padx=18, pady=12)
-        log_outer.pack(fill="both", expand=True)
-
-        # Shadow + frosted glass frame around log area
-        log_shadow = tk.Frame(log_outer, bg=_C["shadow_deep"])
-        log_shadow.pack(fill="both", expand=True)
-        log_rim = tk.Frame(log_shadow, bg=_C["border"], padx=1, pady=1)
-        log_rim.pack(fill="both", expand=True, padx=(0, 1), pady=(0, 2))
-        tk.Frame(log_rim, bg=_C["specular"], height=1).pack(fill="x", side="top")
-
-        text_frame = tk.Frame(log_rim, bg=_C["glass_log"])
-        text_frame.pack(fill="both", expand=True)
-
-        self._log_text = tk.Text(
-            text_frame,
-            bg=_C["glass_log"],
-            fg=_C["text_2"],
-            insertbackground=_C["white"],
-            selectbackground="#e4e4e7",
-            selectforeground="#09090b",
-            relief="flat",
-            bd=0,
-            wrap="word",
-            font=("Consolas", 9),
-            padx=14,
-            pady=10,
-            spacing1=2,
-            spacing3=2,
-            state="disabled",
-            undo=False,
-        )
-        scrollbar = ttk.Scrollbar(
-            text_frame,
-            orient="vertical",
-            command=self._log_text.yview,
-            style="Glass.Vertical.TScrollbar",
-        )
-        self._log_text.configure(yscrollcommand=scrollbar.set)
-        scrollbar.pack(side="right", fill="y", padx=(0, 2), pady=4)
-        self._log_text.pack(side="left", fill="both", expand=True)
-
-        # Clean monochrome-dominant log typography (warnings/errors softly distinguished)
-        self._log_text.tag_configure("ts", foreground=_C["dim"])
-        self._log_text.tag_configure("lvl_info", foreground=_C["white"])
-        self._log_text.tag_configure("lvl_warn", foreground=_C["warn"])
-        self._log_text.tag_configure("lvl_err", foreground=_C["err"])
-        self._log_text.tag_configure("logger", foreground=_C["muted"])
-        self._log_text.tag_configure("msg_info", foreground=_C["text_2"])
-        self._log_text.tag_configure("msg_warn", foreground="#f3d9a4")
-        self._log_text.tag_configure("msg_err", foreground="#fecaca")
-        self._log_text.tag_configure("tag_emph", foreground=_C["white"])
-
-        ctx_menu = tk.Menu(
-            self.root,
-            tearoff=0,
-            bg=_C["glass_card"],
-            fg=_C["text"],
-            activebackground=_C["white"],
-            activeforeground=_C["ink_dark"],
-        )
-        ctx_menu.add_command(label="复制选中内容", command=self._copy_selected_log)
-        ctx_menu.add_command(label="清空显示（不影响日志文件）", command=self._clear_log_view)
-        self._log_text.bind("<Button-3>", lambda e: ctx_menu.tk_popup(e.x_root, e.y_root))
-
-        # ===== 5. Minimal Frosted Footer =====
-        footer = tk.Frame(self.root, bg=_C["glass_top"], padx=18, pady=6)
+        # ===== 4. Minimal White Frosted Footer (pack before expanding log viewport) =====
+        footer = tk.Frame(self.root, bg=_BW["frost"], padx=20, pady=7)
         footer.pack(fill="x", side="bottom")
-        tk.Frame(self.root, bg=_C["border"], height=1).pack(fill="x", side="bottom")
+        tk.Frame(self.root, bg=_BW["border"], height=1).pack(fill="x", side="bottom")
 
         log_hint = str(self._log_file_path) if self._log_file_path else str(self._work_dir / "bot.log")
         self._lbl_footer_left = tk.Label(
             footer,
             text=f"LOG  {log_hint}",
-            bg=_C["glass_top"],
-            fg=_C["dim"],
+            bg=_BW["frost"],
+            fg=_BW["dim"],
             font=("Consolas", 8),
         )
         self._lbl_footer_left.pack(side="left")
@@ -931,11 +1093,157 @@ class AgyBotDesktopWindow:
         self._lbl_footer_right = tk.Label(
             footer,
             text="最小化可后台常驻  ·  关闭窗口将安全停止服务",
-            bg=_C["glass_top"],
-            fg=_C["dim"],
+            bg=_BW["frost"],
+            fg=_BW["dim"],
             font=("Microsoft YaHei UI", 8),
         )
         self._lbl_footer_right.pack(side="right")
+
+        # ===== 5. Frosted White Minimalist Log Viewport =====
+        log_outer = tk.Frame(self.root, bg=_BW["canvas"], padx=20, pady=12)
+        log_outer.pack(fill="both", expand=True)
+
+        log_sh1 = tk.Frame(log_outer, bg=_BW["shadow_far"])
+        log_sh1.pack(fill="both", expand=True)
+        log_sh2 = tk.Frame(log_sh1, bg=_BW["shadow_mid"])
+        log_sh2.pack(fill="both", expand=True, padx=(0, 1), pady=(0, 2))
+        log_rim = tk.Frame(log_sh2, bg=_BW["border"], padx=1, pady=1)
+        log_rim.pack(fill="both", expand=True, padx=(0, 1), pady=(0, 1))
+
+        text_frame = tk.Frame(log_rim, bg=_BW["surface_log"])
+        text_frame.pack(fill="both", expand=True)
+
+        self._log_text = tk.Text(
+            text_frame,
+            bg=_BW["surface_log"],
+            fg=_BW["ink_2"],
+            insertbackground=_BW["ink"],
+            selectbackground="#111111",
+            selectforeground="#ffffff",
+            relief="flat",
+            bd=0,
+            wrap="word",
+            font=("Consolas", 9),
+            padx=16,
+            pady=12,
+            spacing1=3,
+            spacing3=3,
+            state="disabled",
+            undo=False,
+        )
+        scrollbar = ttk.Scrollbar(
+            text_frame,
+            orient="vertical",
+            command=self._log_text.yview,
+            style="Mono.Vertical.TScrollbar",
+        )
+        self._log_text.configure(yscrollcommand=scrollbar.set)
+        scrollbar.pack(side="right", fill="y", padx=(0, 3), pady=6)
+        self._log_text.pack(side="left", fill="both", expand=True)
+
+        # 100% Pure Black & White Editorial Log Typography
+        self._log_text.tag_configure("ts", foreground=_BW["dim"])
+        self._log_text.tag_configure("lvl_info", foreground=_BW["muted"], font=("Consolas", 9, "bold"))
+        self._log_text.tag_configure("lvl_warn", foreground=_BW["ink"], background="#e8e8ed", font=("Consolas", 9, "bold"))
+        self._log_text.tag_configure("lvl_err", foreground="#ffffff", background="#111111", font=("Consolas", 9, "bold"))
+        self._log_text.tag_configure("logger", foreground=_BW["muted"])
+        self._log_text.tag_configure("msg_info", foreground=_BW["ink_2"])
+        self._log_text.tag_configure("msg_emph", foreground=_BW["ink"], font=("Consolas", 9, "bold"))
+        self._log_text.tag_configure("msg_warn", foreground=_BW["ink"])
+        self._log_text.tag_configure("msg_err", foreground="#000000", font=("Consolas", 9, "bold"))
+
+        ctx_menu = tk.Menu(
+            self.root,
+            tearoff=0,
+            bg=_BW["surface"],
+            fg=_BW["ink"],
+            activebackground=_BW["ink"],
+            activeforeground=_BW["pure_white"],
+        )
+        ctx_menu.add_command(label="复制选中内容", command=self._copy_selected_log)
+        ctx_menu.add_command(label="清空显示（不影响日志文件）", command=self._clear_log_view)
+        self._log_text.bind("<Button-3>", lambda e: ctx_menu.tk_popup(e.x_root, e.y_root))
+
+    def _draw_kinetic_elements(self) -> None:
+        """Render the breathing monochrome status pulse and flowing minimalist sine ribbon."""
+        # 1. Breathing concentric sonar pulse dot (100% pure black & white!)
+        pc = self._pulse_cv
+        pc.delete("all")
+        if self._runtime_state == "running":
+            ring_t = (self._anim_phase * 0.45) % 1.0
+            ring_r = 3.0 + 4.8 * ring_t
+            ring_col = _lerp_hex("#222222", _BW["surface"], ring_t ** 0.75)
+            pc.create_oval(8 - ring_r, 8 - ring_r, 8 + ring_r, 8 + ring_r, outline=ring_col, width=1.2)
+            pc.create_oval(5.2, 5.2, 10.8, 10.8, fill=_BW["ink"], outline="")
+        elif self._runtime_state == "starting":
+            blink = 0.5 + 0.5 * math.sin(self._anim_phase * 3.0)
+            col = _lerp_hex("#b0b0ba", "#111111", blink)
+            pc.create_oval(5.2, 5.2, 10.8, 10.8, fill=col, outline="")
+        else:
+            pc.create_oval(5.2, 5.2, 10.8, 10.8, outline=_BW["ink"], width=1.4, fill=_BW["surface"])
+
+        # 2. Flowing liquid monochrome wave ribbon beneath the header
+        rc = self._ribbon_cv
+        w = rc.winfo_width()
+        if w < 40:
+            return
+        rc.delete("all")
+        h = 10.0
+        mid_y = h * 0.52
+        amp = 2.1 + min(2.4, self._flow_boost * 2.2)
+        speed = self._anim_phase * 1.45
+
+        # Subtle background wave (soft mist gray)
+        pts_back: list[float] = []
+        step = max(16, w // 48)
+        for x in range(0, w + step, step):
+            nx = x / max(1.0, float(w))
+            y = mid_y + math.sin(nx * math.tau * 1.8 - speed * 0.85) * (amp * 0.75)
+            pts_back.extend((float(x), y))
+        if len(pts_back) >= 4:
+            rc.create_line(*pts_back, fill="#dcdce3", width=1.2, smooth=True)
+
+        # Foreground flowing wave + traveling crisp dark pulse shimmer
+        pts_front: list[float] = []
+        for x in range(0, w + step, step):
+            nx = x / max(1.0, float(w))
+            y = mid_y + math.sin(nx * math.tau * 2.2 + speed) * amp
+            pts_front.extend((float(x), y))
+        if len(pts_front) >= 4:
+            line_col = _lerp_hex("#c6c6d0", "#222226", min(1.0, 0.18 + self._flow_boost * 0.8))
+            rc.create_line(*pts_front, fill=line_col, width=1.3, smooth=True)
+
+        # Flowing glossy dark-silver bead gliding smoothly along the wave
+        bead_nx = (self._anim_phase * 0.16) % 1.0
+        bx = bead_nx * w
+        by = mid_y + math.sin(bead_nx * math.tau * 2.2 + speed) * amp
+        trail_len = 72.0 + self._flow_boost * 60.0
+        t_x1 = max(0.0, bx - trail_len)
+        rc.create_line(t_x1, by, bx, by, fill="#9a9aa6", width=1.5)
+        rc.create_oval(bx - 2.3, by - 2.3, bx + 2.3, by + 2.3, fill=_BW["ink"], outline="")
+
+    def _schedule_anim_frame(self) -> None:
+        if self._closing:
+            return
+        try:
+            minimized = self.root.state() == "iconic"
+        except Exception:
+            minimized = False
+
+        if not minimized:
+            self._anim_phase += 0.045 + self._flow_boost * 0.06
+            if self._flow_boost > 0.005:
+                self._flow_boost *= 0.92
+            else:
+                self._flow_boost = 0.0
+
+            for btn in self._anim_buttons:
+                btn.step_animation()
+            for seg in self._anim_segments:
+                seg.step_animation()
+            self._draw_kinetic_elements()
+
+        self.root.after(24, self._schedule_anim_frame)
 
     def set_runtime_state(self, state: str, error_msg: str = "") -> None:
         """Thread-safe runtime state update from the background bot thread."""
@@ -943,16 +1251,18 @@ class AgyBotDesktopWindow:
         self._runtime_error = error_msg
 
     def _on_search_focus_in(self, _e: Any) -> None:
+        self._search_wrap.configure(highlightbackground=_BW["ink"])
         if self._search_has_placeholder:
             self._search_has_placeholder = False
             self._search_var.set("")
-            self._search_entry.configure(fg=_C["white"])
+            self._search_entry.configure(fg=_BW["ink"])
 
     def _on_search_focus_out(self, _e: Any) -> None:
+        self._search_wrap.configure(highlightbackground=_BW["border"])
         if not self._search_var.get().strip():
             self._search_has_placeholder = True
             self._search_var.set(self._SEARCH_PLACEHOLDER)
-            self._search_entry.configure(fg=_C["dim"])
+            self._search_entry.configure(fg=_BW["dim"])
 
     def _open_webui(self) -> None:
         try:
@@ -978,20 +1288,14 @@ class AgyBotDesktopWindow:
                 self.root.clipboard_clear()
                 self.root.clipboard_append(sel)
 
-    def _refresh_filter_buttons(self) -> None:
-        for k, btn in self._level_btns.items():
-            btn.set_active(k == self._level_filter)
-        for k, btn in self._tag_btns.items():
-            btn.set_active(k == self._tag_filter)
-
     def _set_level_filter(self, level: str) -> None:
         self._level_filter = level
-        self._refresh_filter_buttons()
+        self._seg_level.select(level, animate=True)
         self._reload_all_logs()
 
     def _set_tag_filter(self, tag: str) -> None:
         self._tag_filter = tag
-        self._refresh_filter_buttons()
+        self._seg_tag.select(tag, animate=True)
         self._reload_all_logs()
 
     def _on_search_changed(self) -> None:
@@ -1031,6 +1335,9 @@ class AgyBotDesktopWindow:
         if not matched:
             return
 
+        # Pulse the flowing kinetic wave smoothly when fresh log data arrives
+        self._flow_boost = min(1.0, self._flow_boost + 0.55)
+
         self._log_text.configure(state="normal")
         for e in matched:
             ts = str(e.get("time") or "")
@@ -1045,11 +1352,12 @@ class AgyBotDesktopWindow:
                 lvl_tag, msg_tag = "lvl_warn", "msg_warn"
             else:
                 lvl_tag = "lvl_info"
-                msg_tag = "tag_emph" if tags else "msg_info"
+                msg_tag = "msg_emph" if tags else "msg_info"
 
             short_logger = lname.rsplit(".", 1)[-1] if "." in lname else lname
             self._log_text.insert("end", f"{ts}  ", "ts")
-            self._log_text.insert("end", f"[{lvl:<5}] ", lvl_tag)
+            self._log_text.insert("end", f" {lvl:<5} ", lvl_tag)
+            self._log_text.insert("end", " ", "ts")
             if short_logger:
                 self._log_text.insert("end", f"{short_logger}: ", "logger")
             self._log_text.insert("end", f"{msg}\n", msg_tag)
@@ -1090,17 +1398,13 @@ class AgyBotDesktopWindow:
         self._sub_meta.configure(text=f"PID {self._pid}  ·  运行 {uptime_str}")
 
         if self._runtime_state == "running":
-            self._status_dot.configure(fg=_C["ok"])
-            self._status_pill.configure(text="运行中", fg=_C["white"])
+            self._status_pill.configure(text="运行中", fg=_BW["ink"])
         elif self._runtime_state == "error":
-            self._status_dot.configure(fg=_C["err"])
-            self._status_pill.configure(text="异常退出", fg=_C["err"])
+            self._status_pill.configure(text="异常退出", fg=_BW["ink"])
         elif self._runtime_state == "stopped":
-            self._status_dot.configure(fg=_C["err"])
-            self._status_pill.configure(text="已停止", fg=_C["muted"])
+            self._status_pill.configure(text="已停止", fg=_BW["muted"])
         else:
-            self._status_dot.configure(fg=_C["warn"])
-            self._status_pill.configure(text="启动中", fg=_C["text_2"])
+            self._status_pill.configure(text="启动中", fg=_BW["muted"])
 
         try:
             snap = self._app.get_runtime_status()
@@ -1120,7 +1424,7 @@ class AgyBotDesktopWindow:
                 plat_txt, online, total = format_platform_summary(plats)
                 self._lbl_platforms.configure(
                     text=plat_txt,
-                    fg=_C["white"] if (total > 0 and online == total) else (_C["text_2"] if online > 0 else _C["muted"]),
+                    fg=_BW["ink"] if online > 0 else _BW["muted"],
                 )
 
                 ext_txt = (
@@ -1147,8 +1451,7 @@ class AgyBotDesktopWindow:
         if not ok:
             return
         self._closing = True
-        self._status_dot.configure(fg=_C["warn"])
-        self._status_pill.configure(text="正在关闭...", fg=_C["text_2"])
+        self._status_pill.configure(text="正在关闭...", fg=_BW["muted"])
         self.root.update_idletasks()
         if self._on_request_stop is not None:
             with contextlib.suppress(Exception):
