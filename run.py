@@ -19,6 +19,7 @@ if str(SRC) not in sys.path:
 
 from agy_chat_bot.app import BotApplication  # noqa: E402
 from agy_chat_bot.config import load_config  # noqa: E402
+from agy_chat_bot.desktop_ui import build_webui_url, run_bot_with_desktop_ui  # noqa: E402
 from agy_chat_bot.first_run import ensure_webui_credentials  # noqa: E402
 from agy_chat_bot.webui.log_buffer import LogRingBufferHandler  # noqa: E402
 
@@ -140,7 +141,13 @@ def _cleanup_pid_file(pid_file: Path, my_pid: str) -> None:
         pass
 
 
-async def _run_with_clean_shutdown(app: BotApplication, pid_file: Path, my_pid: str) -> None:
+async def _run_with_clean_shutdown(
+    app: BotApplication,
+    pid_file: Path,
+    my_pid: str,
+    *,
+    register_stop: object | None = None,
+) -> None:
     global _WIN_CTRL_HANDLER_REF
     loop = asyncio.get_running_loop()
     main_task = asyncio.current_task()
@@ -158,6 +165,9 @@ async def _run_with_clean_shutdown(app: BotApplication, pid_file: Path, my_pid: 
             shutdown_done.wait(timeout=force_exit_after)
             _cleanup_pid_file(pid_file, my_pid)
             os._exit(0)
+
+    if callable(register_stop):
+        register_stop(lambda: _trigger_cancel("desktop_ui_close"))
 
     if os.name == "nt":
         try:
@@ -182,7 +192,7 @@ async def _run_with_clean_shutdown(app: BotApplication, pid_file: Path, my_pid: 
                 _WIN_CTRL_HANDLER_REF = cb
         except Exception:
             pass
-        if hasattr(signal, "SIGBREAK"):
+        if hasattr(signal, "SIGBREAK") and threading.current_thread() is threading.main_thread():
             with contextlib.suppress(Exception):
                 signal.signal(signal.SIGBREAK, lambda *_: _trigger_cancel("SIGBREAK"))
     else:
@@ -200,6 +210,12 @@ async def _run_with_clean_shutdown(app: BotApplication, pid_file: Path, my_pid: 
 
 
 def main() -> int:
+    # Ensure print/logging never crash when launched under pythonw.exe (headless stdout/stderr = None)
+    if sys.stdout is None:
+        sys.stdout = open(os.devnull, "w", encoding="utf-8")
+    if sys.stderr is None:
+        sys.stderr = open(os.devnull, "w", encoding="utf-8")
+
     parser = argparse.ArgumentParser(
         description="Agy Chat Bot - Multi-platform bot powered by official Antigravity CLI",
     )
@@ -214,6 +230,16 @@ def main() -> int:
         action="store_true",
         help="强制使用离线 MockAgentRunner，仅测试客户端连接、触发器与防抖逻辑而不消耗额度",
     )
+    parser.add_argument(
+        "--gui",
+        action="store_true",
+        help="启动桌面控制台界面（提供一键进入 WebUI 与实时彩色进程日志，无黑框 CMD）",
+    )
+    parser.add_argument(
+        "--log-file",
+        default="",
+        help="同时将进程日志追加写入指定文件（--gui 模式下默认写入 ./bot.log）",
+    )
     args = parser.parse_args()
 
     cfg_path = Path(args.config)
@@ -227,7 +253,7 @@ def main() -> int:
     _disable_windows_console_quick_edit()
     _bind_windows_kill_on_close_job()
 
-    if not args.dry_run:
+    if not args.dry_run and not args.gui:
         if not ensure_webui_credentials(cfg_path):
             return 1
 
@@ -236,9 +262,19 @@ def main() -> int:
         cfg.agy.mode = "mock"
 
     log_fmt = "%(asctime)s [%(levelname)s] %(name)s: %(message)s"
+    handlers: list[logging.Handler] = [logging.StreamHandler()]
+    log_file_path: Path | None = None
+    raw_log_file = (args.log_file or "").strip() or (str(ROOT / "bot.log") if args.gui else "")
+    if raw_log_file:
+        log_file_path = Path(raw_log_file)
+        with contextlib.suppress(OSError):
+            log_file_path.parent.mkdir(parents=True, exist_ok=True)
+            handlers.append(logging.FileHandler(log_file_path, encoding="utf-8"))
+
     logging.basicConfig(
         level=getattr(logging, cfg.logging.level, logging.INFO),
         format=log_fmt,
+        handlers=handlers,
     )
     log_handler = LogRingBufferHandler(max_entries=cfg.webui.log_buffer_size)
     log_handler.setFormatter(logging.Formatter(log_fmt))
@@ -252,6 +288,21 @@ def main() -> int:
         pid_file.write_text(my_pid, encoding="utf-8")
     except OSError:
         pass
+
+    if args.gui:
+        webui_url = build_webui_url(cfg.webui.host, cfg.webui.port)
+        ran_gui = run_bot_with_desktop_ui(
+            app=app,
+            log_handler=log_handler,
+            run_coro_factory=lambda reg: _run_with_clean_shutdown(app, pid_file, my_pid, register_stop=reg),
+            webui_url=webui_url,
+            work_dir=ROOT,
+            log_file_path=log_file_path,
+        )
+        if ran_gui:
+            _cleanup_pid_file(pid_file, my_pid)
+            return 0
+
     try:
         asyncio.run(_run_with_clean_shutdown(app, pid_file, my_pid))
     except KeyboardInterrupt:

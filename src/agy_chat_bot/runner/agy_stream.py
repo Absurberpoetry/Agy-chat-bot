@@ -570,6 +570,11 @@ class AgyRunner(BaseAgentRunner):
                 cwd=run_cwd,
                 env=self._build_env(),
             )
+        extra_kwargs: dict[str, Any] = {}
+        if os.name == "nt":
+            no_win = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+            if no_win:
+                extra_kwargs["creationflags"] = no_win
         return await asyncio.create_subprocess_exec(
             *args,
             stdin=asyncio.subprocess.PIPE,
@@ -578,6 +583,7 @@ class AgyRunner(BaseAgentRunner):
             cwd=run_cwd,
             env=self._build_env(),
             limit=10 * 1024 * 1024,  # 10 MiB to prevent asyncio 64KiB LimitOverrunError on large NDJSON
+            **extra_kwargs,
         )
 
     async def _drain_stderr(self, sp: _SessionProcess) -> None:
