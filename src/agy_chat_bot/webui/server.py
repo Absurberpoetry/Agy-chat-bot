@@ -30,7 +30,7 @@ from ..config import (
     save_config,
 )
 from ..extensions import open_in_file_manager
-from ..memory_store import chunk_document_text, fetch_embeddings
+from ..memory_store import chunk_document_text, fetch_embeddings, fetch_rerank_scores
 from ..models import IncomingMessage
 from ..reply_formatter import split_and_clean_reply
 from .cli_pty import AgyCliManager, AgyPtySession, extract_auth_urls
@@ -267,6 +267,7 @@ class WebUIServer:
         app.router.add_post("/api/memory/config", self._handle_memory_save_config)
         app.router.add_post("/api/memory/embedding/test", self._handle_memory_test_embedding)
         app.router.add_post("/api/memory/embedding/reindex", self._handle_memory_reindex_embeddings)
+        app.router.add_post("/api/memory/rerank/test", self._handle_memory_test_rerank)
         return app
 
     async def start(self) -> None:
@@ -2213,3 +2214,41 @@ class WebUIServer:
             return web.json_response({**res, "stats": self._bot.memory_store.get_stats()})
         except Exception as exc:
             return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+    async def _handle_memory_test_rerank(self, request: web.Request) -> web.Response:
+        try:
+            body = await _read_json_dict(request)
+        except ValueError as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
+        cur = self._bot.config.memory
+        probe_cfg = MemoryConfig(
+            rerank_enabled=True,
+            rerank_api_base=str(body.get("rerank_api_base") if body.get("rerank_api_base") is not None else cur.rerank_api_base),
+            rerank_api_key=str(body.get("rerank_api_key") if body.get("rerank_api_key") is not None else cur.rerank_api_key),
+            rerank_model=str(body.get("rerank_model") if body.get("rerank_model") is not None else cur.rerank_model),
+            rerank_use_agy_proxy=bool(body.get("rerank_use_agy_proxy", cur.rerank_use_agy_proxy)),
+        )
+        t0 = time.monotonic()
+        try:
+            res = await fetch_rerank_scores(
+                "怎么扫码登录个人微信",
+                [
+                    "在 WebUI 平台页新增个人微信 iLink 并扫描二维码即可登录。",
+                    "今天晚上吃红烧肉还是番茄炒蛋。",
+                ],
+                probe_cfg,
+                top_n=2,
+                default_proxy=self._bot.config.agy.proxy,
+                timeout_seconds=20.0,
+            )
+            ms = round((time.monotonic() - t0) * 1000.0, 1)
+            return web.json_response(
+                {
+                    "ok": True,
+                    "latency_ms": ms,
+                    "model": probe_cfg.rerank_model or "default",
+                    "results": res,
+                }
+            )
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": str(exc)})

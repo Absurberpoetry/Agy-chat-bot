@@ -179,8 +179,19 @@ class MemoryRAGIntegrationTest(unittest.IsolatedAsyncioTestCase):
                 data.append({"index": idx, "embedding": v})
             return web.json_response({"data": data})
 
+        async def h_rerank(request: web.Request) -> web.Response:
+            body = await request.json()
+            docs = body.get("documents") or []
+            results = []
+            for idx, d in enumerate(docs):
+                sc = 0.96 if ("微信" in str(d) or "iLink" in str(d)) else 0.12
+                results.append({"index": idx, "relevance_score": sc})
+            results.sort(key=lambda x: x["relevance_score"], reverse=True)
+            return web.json_response({"model": body.get("model"), "results": results})
+
         emb_app = web.Application()
         emb_app.router.add_post("/v1/embeddings", h_embed)
+        emb_app.router.add_post("/v1/rerank", h_rerank)
         emb_runner = web.AppRunner(emb_app)
         await emb_runner.setup()
         emb_site = web.TCPSite(emb_runner, "127.0.0.1", 0)
@@ -201,6 +212,9 @@ class MemoryRAGIntegrationTest(unittest.IsolatedAsyncioTestCase):
                             "embedding_provider": "openai_compatible",
                             "embedding_api_base": emb_base,
                             "embedding_model": "mock-bge-m3",
+                            "rerank_enabled": True,
+                            "rerank_api_base": emb_base,
+                            "rerank_model": "mock-bge-reranker",
                         },
                     },
                     base_dir=td_path,
@@ -273,14 +287,24 @@ class MemoryRAGIntegrationTest(unittest.IsolatedAsyncioTestCase):
                             doc_id = d_doc["document"]["id"]
 
                         async with client.post(
+                            f"{ui_base}/api/memory/rerank/test",
+                            json={"rerank_api_base": emb_base, "rerank_model": "mock-bge-reranker"},
+                        ) as r_rr:
+                            d_rr = await r_rr.json()
+                            self.assertTrue(d_rr["ok"])
+                            self.assertEqual(d_rr["results"][0]["index"], 0)
+
+                        async with client.post(
                             f"{ui_base}/api/memory/search",
                             json={"query": "怎么用微信扫码登录"},
                         ) as r_s:
                             d_s = await r_s.json()
                             self.assertTrue(d_s["ok"])
                             self.assertTrue(d_s["used_vector"])
+                            self.assertTrue(d_s["used_rerank"])
                             self.assertGreaterEqual(len(d_s["knowledge"]), 1)
                             self.assertGreater(d_s["knowledge"][0]["vector_score"], 0.9)
+                            self.assertAlmostEqual(d_s["knowledge"][0]["rerank_score"], 0.96, places=2)
 
                         async with client.post(f"{ui_base}/api/memory/embedding/reindex", json={}) as r_re:
                             d_re = await r_re.json()

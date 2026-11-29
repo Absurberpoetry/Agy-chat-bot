@@ -271,6 +271,58 @@ async def fetch_embeddings(
             return result
 
 
+async def fetch_rerank_scores(
+    query: str,
+    documents: list[str],
+    cfg: MemoryConfig,
+    *,
+    top_n: int | None = None,
+    default_proxy: str = "",
+    timeout_seconds: float = 15.0,
+) -> list[dict[str, Any]]:
+    """Call a standard `/v1/rerank` (Jina / Cohere / SiliconFlow / local ONNX) cross-encoder reranker."""
+    clean_q = (query or "").strip()
+    if not clean_q or not documents:
+        return []
+    api_base = (cfg.rerank_api_base or "").strip().rstrip("/")
+    model = (cfg.rerank_model or "").strip()
+    api_key = (cfg.rerank_api_key or "").strip()
+    if not api_base:
+        raise ValueError("未配置 Rerank API Base 地址（例如 http://127.0.0.1:8620/v1）")
+    url = api_base if api_base.endswith("/rerank") else f"{api_base}/rerank"
+    proxy = default_proxy.strip() if cfg.rerank_use_agy_proxy else ""
+    eff_proxy = proxy if proxy.lower().startswith(("http://", "https://")) else None
+    headers = {"Content-Type": "application/json"}
+    if api_key:
+        headers["Authorization"] = f"Bearer {api_key}"
+    payload: dict[str, Any] = {
+        "model": model or "default",
+        "query": clean_q,
+        "documents": documents,
+    }
+    if top_n is not None and top_n > 0:
+        payload["top_n"] = int(top_n)
+    timeout = aiohttp.ClientTimeout(total=max(5.0, float(timeout_seconds)))
+    async with aiohttp.ClientSession(timeout=timeout) as session:
+        async with session.post(url, json=payload, headers=headers, proxy=eff_proxy) as resp:
+            data = await resp.json(content_type=None)
+            if resp.status != 200 or not isinstance(data, dict):
+                raise RuntimeError(f"Rerank 接口返回 HTTP {resp.status}: {data}")
+            raw_res = data.get("results")
+            if not isinstance(raw_res, list):
+                raise RuntimeError(f"Rerank 响应格式异常: {data}")
+            parsed: list[dict[str, Any]] = []
+            for item in raw_res:
+                if not isinstance(item, dict):
+                    continue
+                idx = int(item.get("index", -1))
+                if 0 <= idx < len(documents):
+                    sc = float(item.get("relevance_score", item.get("score", 0.0)))
+                    parsed.append({"index": idx, "relevance_score": round(sc, 5)})
+            parsed.sort(key=lambda x: x["relevance_score"], reverse=True)
+            return parsed
+
+
 # =============================================================================
 # Long-Term Memory + Hybrid RAG SQLite Store
 # =============================================================================

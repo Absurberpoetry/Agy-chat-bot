@@ -4621,9 +4621,10 @@
           <!-- Right: Optional Embedding Vector Config -->
           <div class="cfg-card" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <strong style="font-size:13.5px;color:var(--text-strong);">Embedding 语义向量配置（可选增强）</strong>
+              <strong style="font-size:13.5px;color:var(--text-strong);">Embedding 语义向量 &amp; Rerank 精排配置</strong>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button type="button" class="sm" onclick="applyEmbeddingPreset('ollama')">Ollama 本地</button>
+                <button type="button" class="sm" onclick="applyEmbeddingPreset('local_rag')">本机 RAG (8620)</button>
+                <button type="button" class="sm" onclick="applyEmbeddingPreset('ollama')">Ollama</button>
                 <button type="button" class="sm" onclick="applyEmbeddingPreset('siliconflow')">硅基流动</button>
                 <button type="button" class="sm" onclick="applyEmbeddingPreset('gemini')">Gemini</button>
               </div>
@@ -4657,11 +4658,51 @@
               <input type="password" id="mcfg_emb_key" class="mono" placeholder="sk-... 或留空">
             </div>
             <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;">
-              <span>请求 Embedding 时跟随全局 Agy 代理（本地 Ollama 请关闭）</span>
+              <span>请求 Embedding 时跟随全局 Agy 代理（本机服务/Ollama 请关闭）</span>
               <input type="checkbox" id="mcfg_emb_proxy" class="sw">
             </label>
+
+            <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:2px;display:flex;flex-direction:column;gap:10px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <strong style="font-size:13px;color:var(--text-strong);">Reranker 二次精排模型（Cross-Encoder）</strong>
+                <div style="display:flex;gap:6px;">
+                  <button type="button" class="sm" onclick="applyRerankPreset('local_rag')">本机精排 (8620)</button>
+                  <button type="button" class="sm" onclick="applyRerankPreset('siliconflow')">硅基流动</button>
+                </div>
+              </div>
+              <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;">
+                <span>启用 Reranker 精排（粗召回 3× 候选后再交叉精排精选）</span>
+                <input type="checkbox" id="mcfg_rerank_enabled" class="sw">
+              </label>
+              <div class="grid-2">
+                <div class="inline-field">
+                  <span>精排模型名称</span>
+                  <input id="mcfg_rerank_model" class="mono" placeholder="例如 BAAI/bge-reranker-v2-m3-int8">
+                </div>
+                <div class="inline-field">
+                  <span>粗召回候选倍数 (1~10)</span>
+                  <input type="number" id="mcfg_rerank_mult" min="1" max="10" value="3">
+                </div>
+              </div>
+              <div class="inline-field">
+                <span>Rerank API Base 地址（兼容 /v1/rerank）</span>
+                <input id="mcfg_rerank_base" class="mono" placeholder="例如 http://127.0.0.1:8620/v1">
+              </div>
+              <div class="grid-2">
+                <div class="inline-field">
+                  <span>Rerank API Key（本机服务可留空）</span>
+                  <input type="password" id="mcfg_rerank_key" class="mono" placeholder="留空或 sk-...">
+                </div>
+                <label style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;padding-top:18px;">
+                  <span>跟随 Agy 代理</span>
+                  <input type="checkbox" id="mcfg_rerank_proxy" class="sw">
+                </label>
+              </div>
+            </div>
+
             <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
-              <button type="button" class="sm" id="btnTestEmbedding" onclick="testMemoryEmbedding()">测试 Embedding 连通</button>
+              <button type="button" class="sm" id="btnTestEmbedding" onclick="testMemoryEmbedding()">测试 Embedding</button>
+              <button type="button" class="sm" id="btnTestRerank" onclick="testMemoryRerank()">测试精排</button>
               <button type="button" class="sm" id="btnReindexEmbedding" onclick="reindexMemoryEmbeddings()">重建全部向量索引</button>
               <button type="button" class="primary sm" id="btnSaveMemCfg" onclick="saveMemoryConfig()" style="margin-left:auto;">保存并热重载</button>
             </div>
@@ -13231,7 +13272,9 @@ async function loadMemoryOverview(showToast = false) {
     };
     const st = memoryOverviewCache.stats;
     const cfg = memoryOverviewCache.config;
-    const modeTag = cfg.embedding_enabled ? `BM25 + 向量(${cfg.embedding_model || '未填'})` : '本地 BM25 混合';
+    const modeParts = [cfg.embedding_enabled ? `向量(${cfg.embedding_model || '未填'})` : '本地BM25'];
+    if (cfg.rerank_enabled) modeParts.push(`精排(${cfg.rerank_model || 'ONNX'})`);
+    const modeTag = modeParts.join(' + ');
     const pill = document.getElementById('memStatsPill');
     if (pill) {
       pill.textContent = `记忆 ${st.memories_total || 0} 条 (向量 ${st.memories_embedded || 0}) · 知识库 ${st.documents_total || 0} 篇 / ${st.chunks_total || 0} 切片 · 模式: ${modeTag}`;
@@ -13459,23 +13502,25 @@ async function runMemorySearchTest() {
     });
     const mems = res.memories || [];
     const kbs = res.knowledge || [];
-    meta.textContent = `召回模式: ${res.used_vector ? 'BM25 + 语义向量 RRF 混合' : '纯本地 BM25 词法混合'} · 命中记忆 ${mems.length} 条 · 命中知识切片 ${kbs.length} 条` + (res.embed_error ? ` (向量降级: ${res.embed_error})` : '');
+    meta.textContent = `召回模式: ${res.used_vector ? 'BM25 + 语义向量 RRF' : '纯本地 BM25'}${res.used_rerank ? ' → Cross-Encoder 精排' : ''} · 命中记忆 ${mems.length} 条 · 命中知识切片 ${kbs.length} 条` + (res.embed_error ? ` (向量降级: ${res.embed_error})` : '') + (res.rerank_error ? ` (精排降级: ${res.rerank_error})` : '');
     const blocks = [];
     mems.forEach(m => {
+      const rrTxt = m.rerank_score !== undefined ? ` · Rerank=${m.rerank_score}` : '';
       blocks.push(`
         <div style="border:1px solid var(--border);border-radius:8px;padding:9px 11px;background:var(--surface-2);">
           <div class="mono" style="font-size:11px;color:var(--text-3);margin-bottom:4px;">
-            [记忆 · ${esc(m.scope)}/${esc(m.category)}] 综合分=${m.score} · BM25=${m.bm25_score} · Vector=${m.vector_score}
+            [记忆 · ${esc(m.scope)}/${esc(m.category)}] 综合分=${m.score} · BM25=${m.bm25_score} · Vector=${m.vector_score}${rrTxt}
           </div>
           <div style="font-size:12.5px;color:var(--text-strong);line-height:1.5;">${esc(m.content)}</div>
         </div>
       `);
     });
     kbs.forEach(c => {
+      const rrTxt = c.rerank_score !== undefined ? ` · Rerank=${c.rerank_score}` : '';
       blocks.push(`
         <div style="border:1px solid var(--border);border-radius:8px;padding:9px 11px;background:var(--surface-2);">
           <div class="mono" style="font-size:11px;color:var(--text-3);margin-bottom:4px;">
-            [RAG 《${esc(c.title)}》 #${c.chunk_index}] 综合分=${c.score} · BM25=${c.bm25_score} · Vector=${c.vector_score}
+            [RAG 《${esc(c.title)}》 #${c.chunk_index}] 综合分=${c.score} · BM25=${c.bm25_score} · Vector=${c.vector_score}${rrTxt}
           </div>
           <div style="font-size:12.5px;color:var(--text-strong);line-height:1.5;white-space:pre-wrap;">${esc(c.content)}</div>
         </div>
@@ -13507,11 +13552,24 @@ function fillMemoryConfigForm(cfg) {
   document.getElementById('mcfg_emb_base').value = cfg.embedding_api_base || '';
   document.getElementById('mcfg_emb_key').value = cfg.embedding_api_key || '';
   document.getElementById('mcfg_emb_proxy').checked = !!cfg.embedding_use_agy_proxy;
+  document.getElementById('mcfg_rerank_enabled').checked = !!cfg.rerank_enabled;
+  document.getElementById('mcfg_rerank_model').value = cfg.rerank_model || '';
+  document.getElementById('mcfg_rerank_base').value = cfg.rerank_api_base || '';
+  document.getElementById('mcfg_rerank_key').value = cfg.rerank_api_key || '';
+  document.getElementById('mcfg_rerank_proxy').checked = !!cfg.rerank_use_agy_proxy;
+  document.getElementById('mcfg_rerank_mult').value = cfg.rerank_candidate_multiplier ?? 3;
 }
 
 function applyEmbeddingPreset(kind) {
   document.getElementById('mcfg_emb_enabled').checked = true;
-  if (kind === 'ollama') {
+  if (kind === 'local_rag') {
+    document.getElementById('mcfg_emb_provider').value = 'openai_compatible';
+    document.getElementById('mcfg_emb_base').value = 'http://127.0.0.1:8620/v1';
+    document.getElementById('mcfg_emb_model').value = 'BAAI/bge-small-zh-v1.5';
+    document.getElementById('mcfg_emb_key').value = '';
+    document.getElementById('mcfg_emb_proxy').checked = false;
+    toast('已填入本机 ONNX RAG 向量服务预设 (127.0.0.1:8620)');
+  } else if (kind === 'ollama') {
     document.getElementById('mcfg_emb_provider').value = 'openai_compatible';
     document.getElementById('mcfg_emb_base').value = 'http://127.0.0.1:11434/v1';
     document.getElementById('mcfg_emb_model').value = 'bge-m3';
@@ -13527,9 +13585,25 @@ function applyEmbeddingPreset(kind) {
   } else if (kind === 'gemini') {
     document.getElementById('mcfg_emb_provider').value = 'gemini';
     document.getElementById('mcfg_emb_base').value = 'https://generativelanguage.googleapis.com';
-    document.getElementById('mcfg_emb_model').value = 'text-embedding-004';
+    document.getElementById('mcfg_emb_model').value = 'gemini-embedding-001';
     document.getElementById('mcfg_emb_proxy').checked = true;
     toast('已填入 Gemini Embedding 预设，请补充 API Key');
+  }
+}
+
+function applyRerankPreset(kind) {
+  document.getElementById('mcfg_rerank_enabled').checked = true;
+  if (kind === 'local_rag') {
+    document.getElementById('mcfg_rerank_base').value = 'http://127.0.0.1:8620/v1';
+    document.getElementById('mcfg_rerank_model').value = 'BAAI/bge-reranker-v2-m3-int8';
+    document.getElementById('mcfg_rerank_key').value = '';
+    document.getElementById('mcfg_rerank_proxy').checked = false;
+    toast('已填入本机 BGE-Reranker-v2-m3-int8 精排服务预设');
+  } else if (kind === 'siliconflow') {
+    document.getElementById('mcfg_rerank_base').value = 'https://api.siliconflow.cn/v1';
+    document.getElementById('mcfg_rerank_model').value = 'BAAI/bge-reranker-v2-m3';
+    document.getElementById('mcfg_rerank_proxy').checked = false;
+    toast('已填入硅基流动 BAAI/bge-reranker-v2-m3 预设，请补充 API Key');
   }
 }
 
@@ -13551,7 +13625,37 @@ function _readMemoryConfigForm() {
     embedding_api_base: document.getElementById('mcfg_emb_base').value.trim(),
     embedding_api_key: document.getElementById('mcfg_emb_key').value.trim(),
     embedding_use_agy_proxy: document.getElementById('mcfg_emb_proxy').checked,
+    rerank_enabled: document.getElementById('mcfg_rerank_enabled').checked,
+    rerank_model: document.getElementById('mcfg_rerank_model').value.trim(),
+    rerank_api_base: document.getElementById('mcfg_rerank_base').value.trim(),
+    rerank_api_key: document.getElementById('mcfg_rerank_key').value.trim(),
+    rerank_use_agy_proxy: document.getElementById('mcfg_rerank_proxy').checked,
+    rerank_candidate_multiplier: Number(document.getElementById('mcfg_rerank_mult').value || 3),
   };
+}
+
+async function testMemoryRerank() {
+  const btn = document.getElementById('btnTestRerank');
+  const st = document.getElementById('mcfgEmbStatus');
+  if (btn) btn.disabled = true;
+  if (st) st.textContent = '正在探测 Reranker 精排接口...';
+  try {
+    const res = await api('/api/memory/rerank/test', { method: 'POST', body: JSON.stringify(_readMemoryConfigForm()) });
+    if (res.ok) {
+      const top = (res.results || [])[0];
+      const scStr = top ? `Top1(idx=${top.index})=${top.relevance_score}` : '';
+      if (st) st.textContent = `精排连通 · 模型=${res.model} · ${scStr} · 耗时=${res.latency_ms}ms`;
+      toast(`精排模型测试通过 (${res.latency_ms}ms)`);
+    } else {
+      if (st) st.textContent = `精排测试失败: ${res.error || '未知错误'}`;
+      toast('精排测试失败: ' + (res.error || ''), true);
+    }
+  } catch (e) {
+    if (st) st.textContent = `精排测试异常: ${e.message}`;
+    toast('精排测试异常: ' + e.message, true);
+  } finally {
+    if (btn) btn.disabled = false;
+  }
 }
 
 async function saveMemoryConfig() {

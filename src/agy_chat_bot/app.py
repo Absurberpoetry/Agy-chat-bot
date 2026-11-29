@@ -48,6 +48,7 @@ from .memory_store import (
     MemoryRAGStore,
     build_memory_extraction_prompt,
     fetch_embeddings,
+    fetch_rerank_scores,
     format_recalled_context_block,
     parse_extracted_memories_json,
 )
@@ -1078,34 +1079,91 @@ class BotApplication:
         kb_k = mcfg.recall_knowledge_top_k if knowledge_top_k is None else max(0, int(knowledge_top_k))
         floor = mcfg.recall_min_score if min_score is None else max(0.0, float(min_score))
 
+        use_rerank = bool(mcfg.rerank_enabled and mcfg.rerank_api_base and (query or "").strip())
+        mult = max(1, int(mcfg.rerank_candidate_multiplier or 3)) if use_rerank else 1
+        mem_cand_k = max(mem_k, mem_k * mult) if mem_k > 0 else 0
+        kb_cand_k = max(kb_k, kb_k * mult) if kb_k > 0 else 0
+
         memories = (
             self.memory_store.search_memories(
                 query,
                 session_key=session_key,
                 user_id=user_id,
-                limit=mem_k,
-                min_score=floor,
+                limit=mem_cand_k,
+                min_score=(floor * 0.5 if use_rerank else floor),
                 query_embedding=q_vec,
-                touch_access=touch_access,
+                touch_access=(touch_access and not use_rerank),
             )
-            if mem_k > 0
+            if mem_cand_k > 0
             else []
         )
         knowledge = (
             self.memory_store.search_knowledge(
                 query,
                 scope_id=session_key,
-                limit=kb_k,
-                min_score=floor,
+                limit=kb_cand_k,
+                min_score=(floor * 0.5 if use_rerank else floor),
                 query_embedding=q_vec,
             )
-            if kb_k > 0
+            if kb_cand_k > 0
             else []
         )
+
+        used_rerank = False
+        rerank_error = ""
+        if use_rerank and (memories or knowledge):
+            try:
+                if memories:
+                    m_scores = await fetch_rerank_scores(
+                        query,
+                        [str(m.get("content") or "") for m in memories],
+                        mcfg,
+                        top_n=mem_k,
+                        default_proxy=self.config.agy.proxy,
+                        timeout_seconds=10.0,
+                    )
+                    if m_scores:
+                        reranked_m: list[dict[str, Any]] = []
+                        for hit in m_scores:
+                            item = dict(memories[hit["index"]])
+                            item["rerank_score"] = hit["relevance_score"]
+                            item["score"] = hit["relevance_score"]
+                            reranked_m.append(item)
+                        memories = reranked_m[:mem_k]
+                        used_rerank = True
+                if knowledge:
+                    k_scores = await fetch_rerank_scores(
+                        query,
+                        [f"{c.get('title') or ''}\n{c.get('content') or ''}".strip() for c in knowledge],
+                        mcfg,
+                        top_n=kb_k,
+                        default_proxy=self.config.agy.proxy,
+                        timeout_seconds=10.0,
+                    )
+                    if k_scores:
+                        reranked_k: list[dict[str, Any]] = []
+                        for hit in k_scores:
+                            item = dict(knowledge[hit["index"]])
+                            item["rerank_score"] = hit["relevance_score"]
+                            item["score"] = hit["relevance_score"]
+                            reranked_k.append(item)
+                        knowledge = reranked_k[:kb_k]
+                        used_rerank = True
+            except Exception as exc:
+                rerank_error = str(exc)
+                logger.debug("Rerank 精排失败，自动保留粗召回排序: %s", exc)
+                memories = memories[:mem_k]
+                knowledge = knowledge[:kb_k]
+        else:
+            memories = memories[:mem_k]
+            knowledge = knowledge[:kb_k]
+
         return {
             "query": query,
             "used_vector": used_vector,
             "embed_error": embed_error,
+            "used_rerank": used_rerank,
+            "rerank_error": rerank_error,
             "memories": memories,
             "knowledge": knowledge,
         }

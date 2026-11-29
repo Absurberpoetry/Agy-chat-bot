@@ -389,6 +389,12 @@ class MemoryConfig:
     embedding_api_key: str = ""
     embedding_model: str = ""
     embedding_use_agy_proxy: bool = False
+    rerank_enabled: bool = False
+    rerank_api_base: str = ""
+    rerank_api_key: str = ""
+    rerank_model: str = ""
+    rerank_use_agy_proxy: bool = False
+    rerank_candidate_multiplier: int = 3
     chunk_size: int = 450
     chunk_overlap: int = 80
 
@@ -1043,6 +1049,12 @@ def load_config_from_dict(
         embedding_api_key=str(mm.get("embedding_api_key", "") or "").strip(),
         embedding_model=str(mm.get("embedding_model", "") or "").strip(),
         embedding_use_agy_proxy=bool(mm.get("embedding_use_agy_proxy", False)),
+        rerank_enabled=bool(mm.get("rerank_enabled", False)),
+        rerank_api_base=str(mm.get("rerank_api_base", "") or "").strip(),
+        rerank_api_key=str(mm.get("rerank_api_key", "") or "").strip(),
+        rerank_model=str(mm.get("rerank_model", "") or "").strip(),
+        rerank_use_agy_proxy=bool(mm.get("rerank_use_agy_proxy", False)),
+        rerank_candidate_multiplier=max(1, min(10, int(mm.get("rerank_candidate_multiplier", 3)))),
         chunk_size=max(100, min(4000, int(mm.get("chunk_size", 450)))),
         chunk_overlap=max(0, min(1000, int(mm.get("chunk_overlap", 80)))),
     )
@@ -1403,6 +1415,12 @@ def config_to_dict(cfg: BotConfig) -> dict[str, Any]:
             "embedding_api_key": cfg.memory.embedding_api_key,
             "embedding_model": cfg.memory.embedding_model,
             "embedding_use_agy_proxy": cfg.memory.embedding_use_agy_proxy,
+            "rerank_enabled": cfg.memory.rerank_enabled,
+            "rerank_api_base": cfg.memory.rerank_api_base,
+            "rerank_api_key": cfg.memory.rerank_api_key,
+            "rerank_model": cfg.memory.rerank_model,
+            "rerank_use_agy_proxy": cfg.memory.rerank_use_agy_proxy,
+            "rerank_candidate_multiplier": cfg.memory.rerank_candidate_multiplier,
             "chunk_size": cfg.memory.chunk_size,
             "chunk_overlap": cfg.memory.chunk_overlap,
         },
