@@ -3367,6 +3367,15 @@
                 </div>
                 <div id="ctxGroupOvList" class="ov-list"></div>
               </div>
+              <div class="cfg-row" data-rel-key="col_forward_parse">
+                <div class="cfg-k"><div class="cfg-title">转发聊天记录自动解析</div><div class="cfg-desc">当 AI 触发回复且本轮新消息（含引用）包含合并转发聊天记录时自动展开解析，并限制单条记录最大解析消息条数与嵌套层数</div></div>
+                <div class="cfg-v" style="flex-wrap:wrap;gap:10px;align-items:center">
+                  <label class="switch-row"><input id="cfg_col_fwd_en" type="checkbox"><span>启用自动解析</span></label>
+                  <label class="switch-row"><input id="cfg_col_fwd_trig" type="checkbox"><span>仅触发回复时解析</span></label>
+                  <div class="inline-field"><span>最大解析条数</span><input id="cfg_col_fwd_max" type="number" min="1" max="500" step="5"></div>
+                  <div class="inline-field"><span>最大嵌套层数</span><input id="cfg_col_fwd_depth" type="number" min="1" max="10" step="1"></div>
+                </div>
+              </div>
               <div class="cfg-row" data-rel-key="col_window">
                 <div class="cfg-k"><div class="cfg-title">追发范围与历史窗口</div><div class="cfg-desc">哪些触发器启用防抖（逗号分隔）、送入上下文条数与内存缓冲条数</div></div>
                 <div class="cfg-v triple">
@@ -8082,6 +8091,10 @@ async function loadConfig() {
     document.getElementById('cfg_col_cmax_tok').value = data.collector?.compact_max_tokens ?? 12000;
     document.getElementById('cfg_col_cmax_bytes').value = data.collector?.compact_max_bytes ?? 0;
     document.getElementById('cfg_col_cdrop_tok').value = data.collector?.compact_drop_by_tokens ?? 20;
+    document.getElementById('cfg_col_fwd_en').checked = data.collector?.forward_parse_enabled !== false;
+    document.getElementById('cfg_col_fwd_trig').checked = data.collector?.forward_parse_on_trigger !== false;
+    document.getElementById('cfg_col_fwd_max').value = data.collector?.forward_max_messages ?? 30;
+    document.getElementById('cfg_col_fwd_depth').value = data.collector?.forward_max_depth ?? 4;
     groupCompactOverridesDraft = JSON.parse(JSON.stringify(data.collector?.group_compact_overrides || {}));
     renderGroupCompactOverridesList();
     updateDbCompactVisibility();
@@ -8290,6 +8303,10 @@ async function saveAllConfig() {
   c.collector.compact_max_tokens = Math.max(0, Number(document.getElementById('cfg_col_cmax_tok').value || 0));
   c.collector.compact_max_bytes = Math.max(0, Number(document.getElementById('cfg_col_cmax_bytes').value || 0));
   c.collector.compact_drop_by_tokens = Math.max(1, Number(document.getElementById('cfg_col_cdrop_tok').value || 1));
+  c.collector.forward_parse_enabled = document.getElementById('cfg_col_fwd_en').checked;
+  c.collector.forward_parse_on_trigger = document.getElementById('cfg_col_fwd_trig').checked;
+  c.collector.forward_max_messages = Math.max(1, Math.min(500, Number(document.getElementById('cfg_col_fwd_max').value || 30)));
+  c.collector.forward_max_depth = Math.max(1, Math.min(10, Number(document.getElementById('cfg_col_fwd_depth').value || 4)));
   c.collector.group_compact_overrides = JSON.parse(JSON.stringify(groupCompactOverridesDraft || {}));
   c.collector.track_only_trigger_user = document.getElementById('cfg_col_only_u').checked;
 
@@ -10726,6 +10743,12 @@ const SETTING_META = {
     isOn: () => Object.keys(groupCompactOverridesDraft || {}).length > 0,
     priority: '上下文压缩生效优先级：\n特定群聊覆盖 > 独立模型设置 > 全局压缩策略',
     usage: '从已有聊天记录的群聊中选择目标群，单独指定其压缩条数、Token、字节上限与丢弃条数。\n• 留空的字段自动回落到「独立模型 → 全局配置」；\n• 适合对水群适当收紧窗口，对核心讨论群放宽记忆。',
+  },
+  col_forward_parse: {
+    title: '转发聊天记录自动解析',
+    pane: 'context',
+    isOn: () => _chk('cfg_col_fwd_en'),
+    usage: '• 仅触发回复时解析（推荐开启）：普通静默群聊中发出的聊天记录不会提前拉取，只有当 AI 被触发回复且本轮新消息（或被引用消息）包含聊天记录时才自动解析；\n• 最大解析条数：限制单条聊天记录最多展开的消息条数（默认 30 条，范围 1~500），防止超大聊天记录撑爆上下文。',
   },
   col_window: { title: '追发范围与历史窗口', pane: 'context', isOn: () => Number(_val('cfg_col_ctx') || 0) > 0, usage: '• 等待触发器：填哪些触发方式启用连发合并（如 mention,quote,keyword）；\n• 送入上下文 / 历史缓冲：非数据库模式下的内存窗口大小。' },
   col_switches: { title: '上下文注入开关', pane: 'context', isOn: () => _chk('cfg_col_only_u') || _chk('cfg_prm_dt') || _chk('cfg_prm_grp'), usage: '• 仅追踪触发者：连发等待时只看原提问人；\n• 注入时间 / 群名：让模型感知当前几点和所在群名。' },

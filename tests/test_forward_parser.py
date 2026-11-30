@@ -389,11 +389,135 @@ class ForwardAdapterIntegrationTests(unittest.IsolatedAsyncioTestCase):
         )
         prompt = format_context_prompt(snap, "小助手")
         self.assertIn("老王: 服务器代理已切到 Clash Verge 7890", prompt)
-        self.assertIn("[转发聊天记录解析提示]", prompt)
+        self.assertNotIn("[转发聊天记录解析提示]", prompt)
 
         delta_prompt = format_delta_prompt(snap, [q_msg], "小助手")
         self.assertIn("老王: 服务器代理已切到 Clash Verge 7890", delta_prompt)
-        self.assertIn("[转发聊天记录解析提示]", delta_prompt)
+        self.assertNotIn("[转发聊天记录解析提示]", delta_prompt)
+
+    async def test_deferred_forward_auto_parses_only_on_ai_trigger_with_max_limit(self) -> None:
+        from agy_chat_bot.config import config_to_dict, load_config_from_dict
+        from agy_chat_bot.forward_parser import has_pending_forward
+
+        # 1) Verify config roundtrip for forward parsing settings
+        cfg_obj = load_config_from_dict({
+            "collector": {
+                "forward_parse_enabled": True,
+                "forward_parse_on_trigger": True,
+                "forward_max_messages": 5,
+                "forward_max_depth": 3,
+            }
+        }, base_dir=Path("."))
+        self.assertTrue(cfg_obj.collector.forward_parse_enabled)
+        self.assertTrue(cfg_obj.collector.forward_parse_on_trigger)
+        self.assertEqual(cfg_obj.collector.forward_max_messages, 5)
+        self.assertEqual(cfg_obj.collector.forward_max_depth, 3)
+        dumped = config_to_dict(cfg_obj)
+        self.assertEqual(dumped["collector"]["forward_max_messages"], 5)
+        self.assertEqual(dumped["collector"]["forward_max_depth"], 3)
+
+        # 2) Verify deferred mode does NOT call get_forward_msg on arrival, and auto-expands up to max_nodes on trigger!
+        store = GroupContextStore()
+        pcfg = PlatformConfig(id="qq_1", type="onebot_v11", ws_url="ws://localhost:3001", self_id="999999")
+        ws_holder: dict[str, _FakeWS] = {}
+        rpc_calls: list[str] = []
+
+        twenty_nodes = [
+            {
+                "type": "node",
+                "data": {
+                    "uin": str(1000 + i),
+                    "name": f"群友{i}",
+                    "content": [{"type": "text", "data": {"text": f"转发第{i}条"}}],
+                },
+            }
+            for i in range(1, 21)
+        ]
+
+        def on_send(ws: _FakeWS, pkt: dict[str, Any]) -> None:
+            action = str(pkt.get("action") or "")
+            rpc_calls.append(action)
+            if action == "get_forward_msg":
+                ws.push_frame({
+                    "status": "ok",
+                    "retcode": 0,
+                    "echo": pkt["echo"],
+                    "data": {"messages": twenty_nodes},
+                })
+                return
+            ws.push_frame({"status": "failed", "retcode": 100, "echo": pkt["echo"], "data": None})
+
+        events = [
+            json.dumps({
+                "post_type": "message",
+                "message_type": "group",
+                "self_id": 999999,
+                "group_id": 10001,
+                "user_id": 22222,
+                "message_id": "m_fwd_defer",
+                "sender": {"card": "转发者"},
+                "message": [{"type": "forward", "data": {"id": "fwd_20"}}],
+            }),
+        ]
+
+        ws = _FakeWS(events, on_send=on_send)
+        ws_holder["ws"] = ws
+        adapter = OneBotV11Adapter(pcfg, message_lookup=store.lookup_message, ws_connect=lambda url, **kw: ws_holder["ws"])
+        adapter.configure_forward_parsing(enabled=True, defer_on_trigger=True, max_nodes=5, max_depth=3)
+
+        received: list[IncomingMessage] = []
+        got_one = asyncio.Event()
+
+        async def on_msg(msg: IncomingMessage) -> None:
+            store.add_message(msg)
+            received.append(msg)
+            got_one.set()
+
+        task = asyncio.create_task(adapter.start(on_msg))
+        await asyncio.wait_for(got_one.wait(), timeout=5.0)
+
+        # Background arrival must NOT have invoked get_forward_msg yet!
+        self.assertNotIn("get_forward_msg", rpc_calls)
+        self.assertTrue(has_pending_forward(received[0].text))
+
+        # Now simulate AI trigger resolving new message forwards with max_nodes=5
+        changed = await adapter.resolve_message_forwards(received[0], max_nodes=5, max_depth=3)
+        self.assertTrue(changed)
+        self.assertIn("get_forward_msg", rpc_calls)
+        self.assertIn("转发第1条", received[0].text)
+        self.assertIn("转发第5条", received[0].text)
+        self.assertNotIn("转发第6条", received[0].text)
+        self.assertIn("超过 5 条上限", received[0].text)
+
+        await adapter.stop()
+        await asyncio.wait_for(task, timeout=2.0)
+
+    def test_weixin_forward_respects_max_nodes_limit(self) -> None:
+        cfg = PlatformConfig(id="wx_1", type="weixin_ilink", ws_url="https://ilinkai.weixin.qq.com")
+        adapter = WeixinILinkAdapter(cfg)
+        adapter.configure_forward_parsing(enabled=True, max_nodes=3, max_depth=2)
+        raw_struct = {
+            "message_type": 1,
+            "from_user_id": "u_bob@im.wechat",
+            "message_id": "wx_cap_1",
+            "context_token": "ctx_cap",
+            "item_list": [
+                {
+                    "type": 19,
+                    "chat_record_item": {
+                        "title": "大群记录",
+                        "record_list": [{"sender_name": f"人{i}", "text": f"消息{i}"} for i in range(1, 11)],
+                    },
+                }
+            ],
+        }
+        msg = adapter._parse_inbound_message(raw_struct)
+        self.assertIsNotNone(msg)
+        assert msg is not None
+        self.assertIn("消息1", msg.text)
+        self.assertIn("消息3", msg.text)
+        self.assertNotIn("消息4", msg.text)
+        self.assertIn("超过 3 条上限", msg.text)
 
     def test_telegram_adapter_preserves_forward_origin(self) -> None:
         cfg = PlatformConfig(id="tg_1", type="telegram", ws_url="https://api.telegram.org", access_token="123:abc", self_id="123")

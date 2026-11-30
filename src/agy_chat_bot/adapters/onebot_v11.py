@@ -15,7 +15,13 @@ from typing import Any, Literal
 from urllib.parse import urlparse
 
 from ..config import PlatformConfig
-from ..forward_parser import format_forward_timestamp, parse_qq_json_card, parse_qq_xml_card
+from ..forward_parser import (
+    format_forward_timestamp,
+    has_pending_forward,
+    make_pending_forward_placeholder,
+    parse_qq_json_card,
+    parse_qq_xml_card,
+)
 from ..models import IncomingMessage, MediaAttachment, SceneType, Segment
 from .base import (
     MessageLookupFn,
@@ -156,6 +162,23 @@ class OneBotV11Adapter(PlatformAdapter):
         self._on_message: OnMessageFn | None = None
         self._worker_task: asyncio.Task[None] | None = None
         self._login_info_task: asyncio.Task[None] | None = None
+        self._forward_parse_enabled: bool = True
+        self._defer_forward_parse: bool = False
+        self._max_forward_nodes: int = _MAX_FORWARD_NODES
+        self._max_forward_depth: int = _MAX_FORWARD_DEPTH
+
+    def configure_forward_parsing(
+        self,
+        *,
+        enabled: bool = True,
+        defer_on_trigger: bool = False,
+        max_nodes: int = _MAX_FORWARD_NODES,
+        max_depth: int = _MAX_FORWARD_DEPTH,
+    ) -> None:
+        self._forward_parse_enabled = bool(enabled)
+        self._defer_forward_parse = bool(defer_on_trigger)
+        self._max_forward_nodes = max(1, min(500, int(max_nodes or _MAX_FORWARD_NODES)))
+        self._max_forward_depth = max(1, min(10, int(max_depth or _MAX_FORWARD_DEPTH)))
 
     @property
     def self_id(self) -> str:
@@ -454,12 +477,16 @@ class OneBotV11Adapter(PlatformAdapter):
         depth: int = 0,
         node_budget: list[int] | None = None,
         title: str = "",
+        max_nodes: int | None = None,
+        max_depth: int | None = None,
     ) -> str:
         """Recursively expand nodes in a merged-forward message with depth & node-count guards."""
         indent = "  " * depth
-        if depth >= _MAX_FORWARD_DEPTH:
-            return f"{indent}[合并转发嵌套超过 {_MAX_FORWARD_DEPTH} 层，已截断]"
-        budget = node_budget if node_budget is not None else [_MAX_FORWARD_NODES]
+        eff_max_depth = max(1, int(max_depth if max_depth is not None else self._max_forward_depth))
+        eff_max_nodes = max(1, int(max_nodes if max_nodes is not None else self._max_forward_nodes))
+        if depth >= eff_max_depth:
+            return f"{indent}[合并转发嵌套超过 {eff_max_depth} 层，已截断]"
+        budget = node_budget if node_budget is not None else [eff_max_nodes]
         lines: list[str] = [f"{indent}[合并转发聊天记录 开始]"]
         clean_title = (title or "").strip()
         if clean_title:
@@ -467,7 +494,7 @@ class OneBotV11Adapter(PlatformAdapter):
 
         for node in nodes:
             if budget[0] <= 0:
-                lines.append(f"{indent}[合并转发节点超过 {_MAX_FORWARD_NODES} 条上限，后续已截断]")
+                lines.append(f"{indent}[合并转发节点超过 {eff_max_nodes} 条上限，后续已截断]")
                 break
             if not isinstance(node, dict):
                 continue
@@ -529,6 +556,9 @@ class OneBotV11Adapter(PlatformAdapter):
                 attachment_source=attachment_source,
                 depth=depth + 1,
                 node_budget=budget,
+                expand_forwards=True,
+                max_nodes=eff_max_nodes,
+                max_depth=eff_max_depth,
             )
             speaker = f"{name}({uid})" if uid and uid != name else name
             if "\n" in rendered:
@@ -550,10 +580,15 @@ class OneBotV11Adapter(PlatformAdapter):
     async def _resolve_reply(
         self,
         reply_msg_id: str,
+        *,
+        expand_forwards: bool | None = None,
+        max_nodes: int | None = None,
+        max_depth: int | None = None,
+        bypass_pending_cache: bool = False,
     ) -> tuple[str | None, str | None, list[MediaAttachment]]:
         if self._message_lookup is not None:
             cached = self._message_lookup(self.adapter_id, reply_msg_id)
-            if cached is not None:
+            if cached is not None and not (bypass_pending_cache and has_pending_forward(cached.text)):
                 reply_atts = [
                     MediaAttachment(
                         kind=a.kind,
@@ -604,8 +639,88 @@ class OneBotV11Adapter(PlatformAdapter):
             quoted_bot=False,
             attachments=reply_atts,
             attachment_source="reply",
+            expand_forwards=expand_forwards,
+            max_nodes=max_nodes,
+            max_depth=max_depth,
         )
         return reply_user_id, quoted_text, reply_atts
+
+    async def resolve_message_forwards(
+        self,
+        msg: IncomingMessage,
+        *,
+        max_nodes: int | None = None,
+        max_depth: int | None = None,
+    ) -> bool:
+        """On-demand expand deferred forwarded chat records on a message (body and/or quoted reply)."""
+        if not self._forward_parse_enabled:
+            return False
+
+        eff_max_nodes = max(1, int(max_nodes if max_nodes is not None else self._max_forward_nodes))
+        eff_max_depth = max(1, int(max_depth if max_depth is not None else self._max_forward_depth))
+        changed = False
+
+        def _merge_attachments(new_atts: list[MediaAttachment]) -> None:
+            if not new_atts:
+                return
+            seen = {(a.source, a.kind, a.file_id, a.url, a.source_path) for a in msg.attachments}
+            for att in new_atts:
+                sig = (att.source, att.kind, att.file_id, att.url, att.source_path)
+                if sig not in seen:
+                    seen.add(sig)
+                    msg.attachments.append(att)
+
+        # 1) Expand deferred forward in message body
+        if has_pending_forward(msg.text):
+            segs = list(msg.raw_segments)
+            if not segs and msg.message_id and self._ws is not None:
+                try:
+                    resp = await self.call_action(
+                        "get_msg",
+                        {"message_id": _maybe_int(msg.message_id)},
+                        timeout=max(5.0, self.config.rpc_timeout_seconds),
+                    )
+                    if resp.get("status") == "ok" or resp.get("retcode") == 0:
+                        data = resp.get("data")
+                        if isinstance(data, dict):
+                            raw_payload = data.get("message") if data.get("message") is not None else data.get("raw_message", "")
+                            segs = parse_onebot_segments(raw_payload)
+                            msg.raw_segments = segs
+                except Exception as exc:
+                    logger.debug("[%s] 延迟解析转发 get_msg(%s) 失败: %s", self.adapter_id, msg.message_id, exc)
+            if segs:
+                new_atts: list[MediaAttachment] = []
+                expanded_text = await self._render_segments_async(
+                    segs,
+                    quoted_bot=msg.is_quoted_bot,
+                    attachments=new_atts,
+                    attachment_source="message",
+                    expand_forwards=True,
+                    max_nodes=eff_max_nodes,
+                    max_depth=eff_max_depth,
+                )
+                if expanded_text and expanded_text != msg.text:
+                    msg.text = expanded_text
+                    _merge_attachments(new_atts)
+                    changed = True
+
+        # 2) Expand deferred forward in quoted reply message
+        if msg.reply_to_msg_id and has_pending_forward(msg.reply_to_text):
+            r_uid, r_text, r_atts = await self._resolve_reply(
+                msg.reply_to_msg_id,
+                expand_forwards=True,
+                max_nodes=eff_max_nodes,
+                max_depth=eff_max_depth,
+                bypass_pending_cache=True,
+            )
+            if r_text and r_text != msg.reply_to_text:
+                if r_uid and not msg.reply_to_user_id:
+                    msg.reply_to_user_id = r_uid
+                msg.reply_to_text = r_text
+                _merge_attachments(r_atts)
+                changed = True
+
+        return changed
 
     @staticmethod
     def _normalize_rendered_text(parts: list[str]) -> str:
@@ -631,6 +746,9 @@ class OneBotV11Adapter(PlatformAdapter):
         attachment_source: Literal["message", "reply", "forward"] = "message",
         depth: int = 0,
         node_budget: list[int] | None = None,
+        expand_forwards: bool | None = None,
+        max_nodes: int | None = None,
+        max_depth: int | None = None,
     ) -> str:
         """Render OneBot segments to readable text, recursively expanding forwards and collecting images.
 
@@ -641,6 +759,11 @@ class OneBotV11Adapter(PlatformAdapter):
         skipped_quote_auto_at = False
         self_id = self._self_id
         visited = visited_forwards if visited_forwards is not None else set()
+        eff_expand_forwards = (
+            (self._forward_parse_enabled and not self._defer_forward_parse)
+            if expand_forwards is None
+            else (self._forward_parse_enabled and expand_forwards)
+        )
 
         for seg in segments:
             if seg.type == "text":
@@ -710,6 +833,14 @@ class OneBotV11Adapter(PlatformAdapter):
                 loc_title = str(seg.data.get("title") or seg.data.get("content") or "").strip()
                 parts.append(f"[位置:{loc_title}]" if loc_title else "[位置]")
             elif seg.type == "forward":
+                fwd_title = str(seg.data.get("title") or seg.data.get("source") or "").strip()
+                if not self._forward_parse_enabled:
+                    parts.append("[合并转发消息]")
+                    continue
+                if not eff_expand_forwards:
+                    parts.append(make_pending_forward_placeholder(fwd_title))
+                    continue
+
                 inline_nodes = seg.data.get("content")
                 if isinstance(inline_nodes, str):
                     try:
@@ -728,7 +859,6 @@ class OneBotV11Adapter(PlatformAdapter):
                     or seg.data.get("message_id")
                     or ""
                 ).strip()
-                fwd_title = str(seg.data.get("title") or seg.data.get("source") or "").strip()
                 if fwd_id and fwd_id in visited:
                     parts.append("[合并转发消息(循环引用已跳过)]")
                     continue
@@ -752,6 +882,8 @@ class OneBotV11Adapter(PlatformAdapter):
                         depth=depth,
                         node_budget=node_budget,
                         title=fwd_title,
+                        max_nodes=max_nodes,
+                        max_depth=max_depth,
                     )
                     parts.append(f"\n{expanded}\n")
                 else:
@@ -762,6 +894,12 @@ class OneBotV11Adapter(PlatformAdapter):
                     raw_card = seg.data.get("content") or seg.data.get("text") or ""
                 card = parse_qq_json_card(raw_card) if seg.type == "json" else parse_qq_xml_card(raw_card)
                 if card.is_multimsg:
+                    if not self._forward_parse_enabled:
+                        parts.append("[合并转发消息]")
+                        continue
+                    if not eff_expand_forwards:
+                        parts.append(make_pending_forward_placeholder(card.title))
+                        continue
                     if card.resid and card.resid in visited:
                         parts.append("[合并转发消息(循环引用已跳过)]")
                         continue
@@ -777,6 +915,8 @@ class OneBotV11Adapter(PlatformAdapter):
                             depth=depth,
                             node_budget=node_budget,
                             title=card.title,
+                            max_nodes=max_nodes,
+                            max_depth=max_depth,
                         )
                         parts.append(f"\n{expanded}\n")
                     else:

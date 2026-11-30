@@ -32,7 +32,7 @@ from .channel_guard import (
 from .collector import ActiveWindowState, DebouncedReplyManager, GroupContextStore
 from .config import BotConfig, ModelProfileConfig, PromptConfig, ScheduledTaskConfig, save_config
 from .extensions import McpManager, SkillsManager
-from .forward_parser import summarize_forward_blocks
+from .forward_parser import has_pending_forward
 from .identities import IdentityResolver, ResolvedIdentity
 from .media import (
     _ALLOWED_EXTS,
@@ -306,26 +306,6 @@ def _render_context_messages(
     return lines, all_image_paths
 
 
-def _build_forward_parse_hint(messages: list[IncomingMessage]) -> str:
-    texts: list[str] = []
-    for m in messages:
-        if m.text and "[合并转发聊天记录 开始]" in m.text:
-            texts.append(m.text)
-        if m.reply_to_text and "[合并转发聊天记录 开始]" in m.reply_to_text:
-            texts.append(m.reply_to_text)
-    stats = summarize_forward_blocks(texts)
-    if not stats:
-        return ""
-    sp_list = "、".join(stats["speakers"][:8])
-    extra_sp = f" 等 {stats['speaker_count']} 人" if stats["speaker_count"] > 8 else ""
-    sp_clause = f"（涉及发言人: {sp_list}{extra_sp}）" if sp_list else ""
-    return (
-        f"[转发聊天记录解析提示] 上下文包含 {stats['blocks']} 份已展开的合并转发聊天记录"
-        f"（共约 {stats['entry_count']} 条消息{sp_clause}）。"
-        f"如果用户要求解析、总结、梳理或查找其中的信息，请按发言人、时间脉络、核心观点/结论及附带图片内容进行清晰提炼。"
-    )
-
-
 def _build_archive_hint(session_key: str, window_state: ActiveWindowState | None) -> str:
     if window_state is None or window_state.archived_count <= 0:
         return ""
@@ -438,9 +418,6 @@ def format_context_prompt(
         arch_hint = _build_archive_hint(snapshot.session_key, window_state)
         if arch_hint:
             out.append(arch_hint)
-        fwd_hint = _build_forward_parse_hint(messages)
-        if fwd_hint:
-            out.append(fwd_hint)
         if vision_enabled and all_image_paths:
             unique_paths = list(dict.fromkeys(all_image_paths))
             out.append(
@@ -473,9 +450,6 @@ def format_context_prompt(
         f"追发补充条数={snapshot.extra_messages_collected}{time_clause}。"
         f"请作为「{bot_name}」结合以下上下文直接给出自然、简洁的回复内容{mod_clause}："
     )
-    fwd_hint = _build_forward_parse_hint(messages)
-    if fwd_hint:
-        header.append(fwd_hint)
     if vision_enabled and all_image_paths:
         unique_paths = list(dict.fromkeys(all_image_paths))
         header.append(
@@ -552,9 +526,6 @@ def format_delta_prompt(
     arch_hint = _build_archive_hint(snapshot.session_key, window_state)
     if arch_hint:
         out.append(arch_hint)
-    fwd_hint = _build_forward_parse_hint(delta_messages)
-    if fwd_hint:
-        out.append(fwd_hint)
     if vision_enabled and delta_image_paths:
         unique_paths = list(dict.fromkeys(delta_image_paths))
         out.append(
@@ -608,6 +579,7 @@ class BotApplication:
             on_group_ban=self.handle_group_ban,
             default_proxy=config.agy.proxy,
         )
+        self._apply_adapter_forward_settings()
 
         self.channel_guard = ChannelActivationStore(data_dir=data_dir)
         self.usage_store = TokenUsageStore(data_dir / "token_usage.db")
@@ -956,6 +928,135 @@ class BotApplication:
         self.context_store.clear()
         logger.info("已同步工作区 GEMINI.md，当前激活人设: %s", pid or "(默认助手)")
 
+    def _apply_adapter_forward_settings(self) -> None:
+        ccfg = self.config.collector
+        for adapter in self.registry.adapters.values():
+            cfg_fn = getattr(adapter, "configure_forward_parsing", None)
+            if callable(cfg_fn):
+                cfg_fn(
+                    enabled=bool(ccfg.forward_parse_enabled),
+                    defer_on_trigger=bool(ccfg.forward_parse_on_trigger),
+                    max_nodes=int(ccfg.forward_max_messages),
+                    max_depth=int(ccfg.forward_max_depth),
+                )
+
+    async def _resolve_pending_forwards_for_turn(
+        self,
+        snapshot: ContextSnapshot,
+        *,
+        runner_key: str,
+        window_state: ActiveWindowState | None,
+        active_profile: ModelProfileConfig | None,
+    ) -> int:
+        """Auto-parse deferred forwarded chat records on new/quoted messages when AI is triggered to reply."""
+        ccfg = self.config.collector
+        if not ccfg.forward_parse_enabled:
+            return 0
+        adapter = self.registry.get(snapshot.adapter_id)
+        resolve_fn = getattr(adapter, "resolve_message_forwards", None) if adapter is not None else None
+        if not callable(resolve_fn):
+            return 0
+
+        # Pick only the new messages in this triggered reply (on warm sessions) or current active context
+        candidates: list[IncomingMessage] = []
+        seen_ids: set[int] = set()
+
+        def _add_candidate(msg: IncomingMessage | None) -> None:
+            if msg is None or id(msg) in seen_ids:
+                return
+            seen_ids.add(id(msg))
+            candidates.append(msg)
+
+        warm_last_seq = 0
+        warm_min_seq = 0
+        if window_state is not None and window_state.latest_seq > 0:
+            peek_fn = getattr(self.runner, "peek_warm_cursor", None)
+            warm_cur = peek_fn(runner_key) if callable(peek_fn) else None
+            if warm_cur is not None:
+                warm_min_seq, warm_last_seq, _ = warm_cur
+
+        if (
+            window_state is not None
+            and warm_min_seq == window_state.active_min_seq
+            and 0 < warm_last_seq < window_state.latest_seq
+        ):
+            # Include any earlier message in snapshot explicitly quoted by the trigger message first
+            trig = snapshot.trigger_message
+            quoted_mid = trig.reply_to_msg_id if trig is not None else None
+            if quoted_mid:
+                for m in snapshot.messages:
+                    if m.message_id == quoted_mid:
+                        _add_candidate(m)
+            for m in snapshot.messages:
+                if m.db_seq > warm_last_seq:
+                    _add_candidate(m)
+            _add_candidate(trig)
+        else:
+            active_msgs = (
+                snapshot.messages[-active_profile.max_context_messages :]
+                if (window_state is None and active_profile is not None and active_profile.max_context_messages > 0)
+                else snapshot.messages
+            )
+            for m in active_msgs:
+                _add_candidate(m)
+            _add_candidate(snapshot.trigger_message)
+
+        resolved_count = 0
+        resolved_by_mid: dict[str, IncomingMessage] = {}
+        for m in candidates:
+            if not (has_pending_forward(m.text) or has_pending_forward(m.reply_to_text)):
+                continue
+            # If this message quotes another message we already expanded in this turn, sync immediately
+            if m.reply_to_msg_id and has_pending_forward(m.reply_to_text) and m.reply_to_msg_id in resolved_by_mid:
+                src_m = resolved_by_mid[m.reply_to_msg_id]
+                if not has_pending_forward(src_m.text):
+                    m.reply_to_text = src_m.text
+                    seen_att = {(a.source, a.kind, a.file_id, a.url, a.source_path) for a in m.attachments}
+                    for a in src_m.attachments:
+                        ra = MediaAttachment(
+                            kind=a.kind,
+                            url=a.url,
+                            file_id=a.file_id,
+                            file_name=a.file_name,
+                            source_path=a.source_path,
+                            local_path=a.local_path,
+                            summary=a.summary,
+                            source="reply",
+                        )
+                        sig = (ra.source, ra.kind, ra.file_id, ra.url, ra.source_path)
+                        if sig not in seen_att:
+                            seen_att.add(sig)
+                            m.attachments.append(ra)
+                    self.context_store.update_message_content(m)
+                    resolved_count += 1
+                    if not has_pending_forward(m.text):
+                        continue
+
+            try:
+                changed = await resolve_fn(
+                    m,
+                    max_nodes=ccfg.forward_max_messages,
+                    max_depth=ccfg.forward_max_depth,
+                )
+            except Exception as exc:
+                logger.warning("[%s] 触发回复自动解析转发聊天记录失败: %s", snapshot.session_key, exc)
+                changed = False
+            if changed:
+                resolved_count += 1
+                if m.message_id:
+                    resolved_by_mid[m.message_id] = m
+                self.context_store.update_message_content(m)
+
+        if resolved_count > 0:
+            logger.info(
+                "[%s] AI 触发回复时已自动解析 %d 条转发聊天记录（单条上限 %d 条，最大嵌套 %d 层）",
+                snapshot.session_key,
+                resolved_count,
+                ccfg.forward_max_messages,
+                ccfg.forward_max_depth,
+            )
+        return resolved_count
+
     async def reload_config(self, new_cfg: BotConfig) -> dict[str, Any]:
         old_cfg = self.config
         self.config = new_cfg
@@ -982,6 +1083,7 @@ class BotApplication:
                     platform_restart_needed = True
                 else:
                     adapter.config = np
+        self._apply_adapter_forward_settings()
 
         settings_file = (
             new_cfg.resolve_path(new_cfg.agy.settings_file)
@@ -1893,6 +1995,13 @@ class BotApplication:
                 snapshot.messages = merged_msgs
             elif snapshot.trigger_message is not None and snapshot.trigger_message not in snapshot.messages:
                 snapshot.messages.append(snapshot.trigger_message)
+
+        await self._resolve_pending_forwards_for_turn(
+            snapshot,
+            runner_key=runner_key,
+            window_state=window_state,
+            active_profile=active_profile,
+        )
 
         effective_vision = active_profile.enable_vision if active_profile is not None else True
         if effective_vision:

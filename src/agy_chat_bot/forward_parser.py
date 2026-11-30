@@ -11,8 +11,20 @@ from typing import Any
 _MAX_XML_BYTES = 2 * 1024 * 1024
 _MAX_WECHAT_DEPTH = 6
 _MAX_WECHAT_NODES = 200
+PENDING_FORWARD_PREFIX = "[合并转发聊天记录(待触发解析)"
 _UNSAFE_XML_DECL_RE = re.compile(r"<!\s*(?:DOCTYPE|ENTITY)\b", re.IGNORECASE)
 _CDATA_RE = re.compile(r"<!\[CDATA\[(.*?)\]\]>", re.DOTALL)
+
+
+def make_pending_forward_placeholder(title: str = "") -> str:
+    clean = _clean_single_line(title, 80) if title else ""
+    if clean:
+        return f"{PENDING_FORWARD_PREFIX}: {clean}]"
+    return f"{PENDING_FORWARD_PREFIX}]"
+
+
+def has_pending_forward(text: str | None) -> bool:
+    return bool(text and PENDING_FORWARD_PREFIX in text)
 
 
 @dataclass(slots=True)
@@ -286,12 +298,16 @@ def _render_wechat_recordinfo(
     depth: int = 0,
     node_budget: list[int] | None = None,
     fallback_title: str = "",
+    max_nodes: int = _MAX_WECHAT_NODES,
+    max_depth: int = _MAX_WECHAT_DEPTH,
 ) -> str:
     indent = "  " * depth
-    if depth >= _MAX_WECHAT_DEPTH:
-        return f"{indent}[合并转发嵌套超过 {_MAX_WECHAT_DEPTH} 层，已截断]"
+    eff_max_depth = max(1, int(max_depth))
+    eff_max_nodes = max(1, int(max_nodes))
+    if depth >= eff_max_depth:
+        return f"{indent}[合并转发嵌套超过 {eff_max_depth} 层，已截断]"
 
-    budget = node_budget if node_budget is not None else [_MAX_WECHAT_NODES]
+    budget = node_budget if node_budget is not None else [eff_max_nodes]
     title = _clean_single_line(_xml_child_text(rec_root, "title") or fallback_title, 120)
     datalist = rec_root.find("datalist")
     items = list(datalist.findall("dataitem")) if datalist is not None else list(rec_root.findall("dataitem"))
@@ -314,7 +330,7 @@ def _render_wechat_recordinfo(
 
     for item in items:
         if budget[0] <= 0:
-            lines.append(f"{indent}[合并转发节点超过 {_MAX_WECHAT_NODES} 条上限，后续已截断]")
+            lines.append(f"{indent}[合并转发节点超过 {eff_max_nodes} 条上限，后续已截断]")
             break
         budget[0] -= 1
 
@@ -347,6 +363,8 @@ def _render_wechat_recordinfo(
                 depth=depth + 1,
                 node_budget=budget,
                 fallback_title=datatitle,
+                max_nodes=eff_max_nodes,
+                max_depth=eff_max_depth,
             )
             lines.append(f"{indent}{ts_prefix}{speaker}:")
             lines.append(nested_block)
@@ -387,7 +405,13 @@ def _render_wechat_recordinfo(
     return "\n".join(lines)
 
 
-def parse_wechat_record_xml(raw_text: str, *, depth: int = 0) -> str | None:
+def parse_wechat_record_xml(
+    raw_text: str,
+    *,
+    depth: int = 0,
+    max_nodes: int = _MAX_WECHAT_NODES,
+    max_depth: int = _MAX_WECHAT_DEPTH,
+) -> str | None:
     """Parse WeChat merged-forward chat record XML (`<recorditem>` / `<recordinfo>` / `<appmsg type=19>`)."""
     text = (raw_text or "").strip()
     if not text or ("<recordinfo" not in text and "<recorditem" not in text and "<appmsg" not in text):
@@ -399,14 +423,14 @@ def parse_wechat_record_xml(raw_text: str, *, depth: int = 0) -> str | None:
 
     # Direct <recordinfo>
     if root.tag == "recordinfo":
-        return _render_wechat_recordinfo(root, depth=depth)
+        return _render_wechat_recordinfo(root, depth=depth, max_nodes=max_nodes, max_depth=max_depth)
 
     # <msg><appmsg>...</appmsg></msg> or <appmsg>...</appmsg>
     appmsg = root if root.tag == "appmsg" else root.find("appmsg")
     if appmsg is None:
         rec = root.find(".//recordinfo")
         if rec is not None:
-            return _render_wechat_recordinfo(rec, depth=depth)
+            return _render_wechat_recordinfo(rec, depth=depth, max_nodes=max_nodes, max_depth=max_depth)
         return None
 
     app_type = _xml_child_text(appmsg, "type")
@@ -417,18 +441,30 @@ def parse_wechat_record_xml(raw_text: str, *, depth: int = 0) -> str | None:
     if rec_item_el is not None:
         nested_rec = rec_item_el.find("recordinfo")
         if nested_rec is not None:
-            return _render_wechat_recordinfo(nested_rec, depth=depth, fallback_title=title)
+            return _render_wechat_recordinfo(
+                nested_rec,
+                depth=depth,
+                fallback_title=title,
+                max_nodes=max_nodes,
+                max_depth=max_depth,
+            )
         inner_raw = "".join(rec_item_el.itertext()).strip()
         if inner_raw:
             parsed_inner = _safe_xml_fromstring(inner_raw)
             if parsed_inner is not None:
                 rec_node = parsed_inner if parsed_inner.tag == "recordinfo" else parsed_inner.find(".//recordinfo")
                 if rec_node is not None:
-                    return _render_wechat_recordinfo(rec_node, depth=depth, fallback_title=title)
+                    return _render_wechat_recordinfo(
+                        rec_node,
+                        depth=depth,
+                        fallback_title=title,
+                        max_nodes=max_nodes,
+                        max_depth=max_depth,
+                    )
 
     # Type 19 is WeChat merged chat record; fall back to <des> preview if <recorditem> was stripped
     if app_type == "19" or "聊天记录" in title:
-        preview = [ln.strip() for ln in des.splitlines() if ln.strip()]
+        preview = [ln.strip() for ln in des.splitlines() if ln.strip()][: max(1, int(max_nodes))]
         return _format_multimsg_preview(title or "微信聊天记录", "", preview)
 
     return None
@@ -439,6 +475,8 @@ def parse_wechat_forward_item(
     *,
     depth: int = 0,
     node_budget: list[int] | None = None,
+    max_nodes: int = _MAX_WECHAT_NODES,
+    max_depth: int = _MAX_WECHAT_DEPTH,
 ) -> tuple[str | None, list[dict[str, Any]]]:
     """Parse structured WeChat iLink forwarded chat-record items if present in `item_list`.
 
@@ -447,7 +485,9 @@ def parse_wechat_forward_item(
     if not isinstance(item, dict):
         return None, []
 
-    budget = node_budget if node_budget is not None else [_MAX_WECHAT_NODES]
+    eff_max_nodes = max(1, int(max_nodes))
+    eff_max_depth = max(1, int(max_depth))
+    budget = node_budget if node_budget is not None else [eff_max_nodes]
     image_metas: list[dict[str, Any]] = []
 
     container: dict[str, Any] | None = None
@@ -463,7 +503,7 @@ def parse_wechat_forward_item(
     for xml_key in ("recorditem", "record_xml", "xml", "content", "raw_xml"):
         xval = container.get(xml_key)
         if isinstance(xval, str) and ("<recordinfo" in xval or "<recorditem" in xval or "<appmsg" in xval):
-            parsed = parse_wechat_record_xml(xval, depth=depth)
+            parsed = parse_wechat_record_xml(xval, depth=depth, max_nodes=eff_max_nodes, max_depth=eff_max_depth)
             if parsed:
                 return parsed, image_metas
 
@@ -480,13 +520,13 @@ def parse_wechat_forward_item(
 
     if not raw_list:
         if title or desc:
-            preview = [ln.strip() for ln in desc.splitlines() if ln.strip()]
+            preview = [ln.strip() for ln in desc.splitlines() if ln.strip()][:eff_max_nodes]
             return _format_multimsg_preview(title or "微信聊天记录", "", preview), image_metas
         return None, []
 
     indent = "  " * depth
-    if depth >= _MAX_WECHAT_DEPTH:
-        return f"{indent}[合并转发嵌套超过 {_MAX_WECHAT_DEPTH} 层，已截断]", image_metas
+    if depth >= eff_max_depth:
+        return f"{indent}[合并转发嵌套超过 {eff_max_depth} 层，已截断]", image_metas
 
     lines: list[str] = [f"{indent}[合并转发聊天记录 开始]"]
     if title:
@@ -494,7 +534,7 @@ def parse_wechat_forward_item(
 
     for child in raw_list:
         if budget[0] <= 0:
-            lines.append(f"{indent}[合并转发节点超过 {_MAX_WECHAT_NODES} 条上限，后续已截断]")
+            lines.append(f"{indent}[合并转发节点超过 {eff_max_nodes} 条上限，后续已截断]")
             break
         if not isinstance(child, dict):
             continue
@@ -521,7 +561,13 @@ def parse_wechat_forward_item(
             ts_prefix = f"[{ts_val.strip()}] "
 
         # Nested forward item
-        nested_txt, nested_imgs = parse_wechat_forward_item(child, depth=depth + 1, node_budget=budget)
+        nested_txt, nested_imgs = parse_wechat_forward_item(
+            child,
+            depth=depth + 1,
+            node_budget=budget,
+            max_nodes=eff_max_nodes,
+            max_depth=eff_max_depth,
+        )
         if nested_txt:
             image_metas.extend(nested_imgs)
             lines.append(f"{indent}{ts_prefix}{speaker}:")

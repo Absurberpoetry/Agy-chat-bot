@@ -251,6 +251,7 @@ class GroupContextStore:
             lambda: deque(maxlen=self._history_limit)
         )
         self._msg_cache: OrderedDict[tuple[str, str], CachedMessage] = OrderedDict()
+        self._raw_segments_cache: OrderedDict[tuple[str, str], list[Any]] = OrderedDict()
         self._ambient_unread: dict[str, int] = defaultdict(int)
 
         if self._db_path is not None:
@@ -430,6 +431,12 @@ class GroupContextStore:
     def update_message_attachments(self, msg: IncomingMessage) -> None:
         """Persist materialized local image paths back to SQLite for future turns & archive search."""
         if msg.message_id:
+            if msg.raw_segments:
+                rkey = (msg.adapter_id, msg.message_id)
+                self._raw_segments_cache[rkey] = list(msg.raw_segments)
+                self._raw_segments_cache.move_to_end(rkey)
+                while len(self._raw_segments_cache) > 500:
+                    self._raw_segments_cache.popitem(last=False)
             self.cache_message(
                 adapter_id=msg.adapter_id,
                 message_id=msg.message_id,
@@ -446,6 +453,41 @@ class GroupContextStore:
             conn.execute(
                 "UPDATE messages SET attachments_json = ?, est_tokens = ?, est_bytes = ? WHERE seq_id = ?",
                 (
+                    json.dumps([_serialize_attachment(a) for a in msg.attachments], ensure_ascii=False),
+                    est_tok,
+                    est_bytes,
+                    msg.db_seq,
+                ),
+            )
+            conn.commit()
+
+    def update_message_content(self, msg: IncomingMessage) -> None:
+        """Persist updated message text, reply_to_text, and attachments (e.g. after trigger-time forward expansion)."""
+        if msg.message_id:
+            if msg.raw_segments:
+                rkey = (msg.adapter_id, msg.message_id)
+                self._raw_segments_cache[rkey] = list(msg.raw_segments)
+                self._raw_segments_cache.move_to_end(rkey)
+                while len(self._raw_segments_cache) > 500:
+                    self._raw_segments_cache.popitem(last=False)
+            self.cache_message(
+                adapter_id=msg.adapter_id,
+                message_id=msg.message_id,
+                user_id=msg.user_id,
+                sender_name=msg.sender_name,
+                text=msg.text,
+                timestamp=msg.timestamp,
+                attachments=msg.attachments,
+            )
+        if self._db_path is None or msg.db_seq <= 0:
+            return
+        est_tok, est_bytes = estimate_message_metrics(msg)
+        with self._db_lock, contextlib.suppress(Exception), self._db_conn() as conn:
+            conn.execute(
+                "UPDATE messages SET text = ?, reply_to_text = ?, attachments_json = ?, est_tokens = ?, est_bytes = ? WHERE seq_id = ?",
+                (
+                    msg.text,
+                    msg.reply_to_text,
                     json.dumps([_serialize_attachment(a) for a in msg.attachments], ensure_ascii=False),
                     est_tok,
                     est_bytes,
@@ -687,6 +729,12 @@ class GroupContextStore:
             buf.append(msg)
 
         if msg.message_id:
+            if msg.raw_segments:
+                rkey = (msg.adapter_id, msg.message_id)
+                self._raw_segments_cache[rkey] = list(msg.raw_segments)
+                self._raw_segments_cache.move_to_end(rkey)
+                while len(self._raw_segments_cache) > 500:
+                    self._raw_segments_cache.popitem(last=False)
             self.cache_message(
                 adapter_id=msg.adapter_id,
                 message_id=msg.message_id,
@@ -890,6 +938,11 @@ class GroupContextStore:
             arch_max = int(arch_row[2] or 0) if arch_row else 0
 
             msgs = [_row_to_message(r) for r in rows]
+            for m in msgs:
+                if m.message_id and not m.raw_segments:
+                    cached_segs = self._raw_segments_cache.get((m.adapter_id, m.message_id))
+                    if cached_segs:
+                        m.raw_segments = list(cached_segs)
             total_tok = sum(max(1, int(r[17] or 1)) for r in rows)
             total_b = sum(max(1, int(r[18] or 1)) for r in rows)
             latest_seq = int(rows[-1][0]) if rows else max(0, active_min_seq - 1)

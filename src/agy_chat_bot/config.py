@@ -240,6 +240,10 @@ class CollectorConfig:
     compact_max_bytes: int = 0
     compact_drop_by_tokens: int = 20
     group_compact_overrides: dict[str, dict[str, Any]] = field(default_factory=dict)
+    forward_parse_enabled: bool = True
+    forward_parse_on_trigger: bool = True
+    forward_max_messages: int = 30
+    forward_max_depth: int = 4
 
 
 @dataclass(slots=True)
@@ -928,6 +932,10 @@ def load_config_from_dict(
         compact_max_bytes=max(0, int(col.get("compact_max_bytes", 0) or 0)),
         compact_drop_by_tokens=max(1, int(col.get("compact_drop_by_tokens", 20) or 1)),
         group_compact_overrides=_normalize_group_compact_overrides(col.get("group_compact_overrides")),
+        forward_parse_enabled=bool(col.get("forward_parse_enabled", True)),
+        forward_parse_on_trigger=bool(col.get("forward_parse_on_trigger", True)),
+        forward_max_messages=max(1, min(500, int(col.get("forward_max_messages", 30) or 30))),
+        forward_max_depth=max(1, min(10, int(col.get("forward_max_depth", 4) or 4))),
     )
 
     rl = _as_dict(raw.get("rate_limit"))
@@ -1316,6 +1324,10 @@ def config_to_dict(cfg: BotConfig) -> dict[str, Any]:
             "compact_max_bytes": cfg.collector.compact_max_bytes,
             "compact_drop_by_tokens": cfg.collector.compact_drop_by_tokens,
             "group_compact_overrides": {k: dict(v) for k, v in cfg.collector.group_compact_overrides.items()},
+            "forward_parse_enabled": cfg.collector.forward_parse_enabled,
+            "forward_parse_on_trigger": cfg.collector.forward_parse_on_trigger,
+            "forward_max_messages": cfg.collector.forward_max_messages,
+            "forward_max_depth": cfg.collector.forward_max_depth,
         },
         "rate_limit": {
             "max_concurrent_requests": cfg.rate_limit.max_concurrent_requests,

@@ -707,6 +707,22 @@ class WeixinILinkAdapter(PlatformAdapter):
         self._context_tokens: dict[str, str] = {}
         self._seen_msg_ids: dict[str, float] = {}
         self._media_cache_dir = Path("data") / "media_cache" / "weixin_ilink"
+        self._forward_parse_enabled: bool = True
+        self._max_forward_nodes: int = 200
+        self._max_forward_depth: int = 6
+
+    def configure_forward_parsing(
+        self,
+        *,
+        enabled: bool = True,
+        defer_on_trigger: bool = False,
+        max_nodes: int = 200,
+        max_depth: int = 6,
+    ) -> None:
+        del defer_on_trigger  # WeChat iLink payloads are inline (no extra RPC) and private-chat triggers directly
+        self._forward_parse_enabled = bool(enabled)
+        self._max_forward_nodes = max(1, min(500, int(max_nodes or 200)))
+        self._max_forward_depth = max(1, min(10, int(max_depth or 6)))
 
     @property
     def api_base(self) -> str:
@@ -833,7 +849,15 @@ class WeixinILinkAdapter(PlatformAdapter):
                 ti = it.get("text_item") if isinstance(it.get("text_item"), dict) else {}
                 txt = str(ti.get("text") or "").strip()
                 if txt:
-                    parsed_xml = parse_wechat_record_xml(txt)
+                    parsed_xml = (
+                        parse_wechat_record_xml(
+                            txt,
+                            max_nodes=self._max_forward_nodes,
+                            max_depth=self._max_forward_depth,
+                        )
+                        if self._forward_parse_enabled
+                        else None
+                    )
                     text_parts.append(parsed_xml or txt)
                 ref = it.get("ref_msg")
                 if isinstance(ref, dict):
@@ -842,7 +866,15 @@ class WeixinILinkAdapter(PlatformAdapter):
                         reply_to_msg_id = ref_mid
                     ref_title = str(ref.get("title") or "").strip()
                     ref_inner = ref.get("message_item") if isinstance(ref.get("message_item"), dict) else {}
-                    ref_fwd_txt, ref_fwd_imgs = parse_wechat_forward_item(ref_inner)
+                    ref_fwd_txt, ref_fwd_imgs = (
+                        parse_wechat_forward_item(
+                            ref_inner,
+                            max_nodes=self._max_forward_nodes,
+                            max_depth=self._max_forward_depth,
+                        )
+                        if self._forward_parse_enabled
+                        else (None, [])
+                    )
                     if ref_fwd_txt:
                         for img_m in ref_fwd_imgs:
                             _append_wx_image_meta(img_m, source="reply")
@@ -851,7 +883,15 @@ class WeixinILinkAdapter(PlatformAdapter):
                         ref_ti = ref_inner.get("text_item") if isinstance(ref_inner.get("text_item"), dict) else {}
                         ref_raw = str(ref_ti.get("text") or ref_title).strip()
                         if ref_raw:
-                            parsed_ref_xml = parse_wechat_record_xml(ref_raw)
+                            parsed_ref_xml = (
+                                parse_wechat_record_xml(
+                                    ref_raw,
+                                    max_nodes=self._max_forward_nodes,
+                                    max_depth=self._max_forward_depth,
+                                )
+                                if self._forward_parse_enabled
+                                else None
+                            )
                             reply_to_text = parsed_ref_xml or ref_raw
                         elif isinstance(ref_inner.get("image_item"), dict):
                             im = ref_inner["image_item"]
@@ -894,7 +934,14 @@ class WeixinILinkAdapter(PlatformAdapter):
             elif itype == 5 or isinstance(it.get("video_item"), dict):
                 text_parts.append("[视频]")
             else:
-                fwd_txt, fwd_imgs = parse_wechat_forward_item(it)
+                if self._forward_parse_enabled:
+                    fwd_txt, fwd_imgs = parse_wechat_forward_item(
+                        it,
+                        max_nodes=self._max_forward_nodes,
+                        max_depth=self._max_forward_depth,
+                    )
+                else:
+                    fwd_txt, fwd_imgs = None, []
                 if fwd_txt:
                     for img_m in fwd_imgs:
                         _append_wx_image_meta(img_m, source="forward")
