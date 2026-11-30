@@ -32,6 +32,7 @@ from .channel_guard import (
 from .collector import ActiveWindowState, DebouncedReplyManager, GroupContextStore
 from .config import BotConfig, ModelProfileConfig, PromptConfig, ScheduledTaskConfig, save_config
 from .extensions import McpManager, SkillsManager
+from .forward_parser import summarize_forward_blocks
 from .identities import IdentityResolver, ResolvedIdentity
 from .media import (
     _ALLOWED_EXTS,
@@ -269,7 +270,7 @@ def _render_context_messages(
         body_atts = [a for a in m.attachments if a.source != "reply"]
 
         quote_part = ""
-        if m.reply_to_msg_id:
+        if m.reply_to_msg_id or m.reply_to_text:
             who = "我" if m.is_quoted_bot else (m.reply_to_user_id or "某人")
             raw_quoted = m.reply_to_text or ""
             rendered_quoted, q_paths = _inject_image_paths(
@@ -303,6 +304,26 @@ def _render_context_messages(
         else:
             lines.append(f"{prefix_str}{speaker}{tag_str}{quote_part}: {msg_text}")
     return lines, all_image_paths
+
+
+def _build_forward_parse_hint(messages: list[IncomingMessage]) -> str:
+    texts: list[str] = []
+    for m in messages:
+        if m.text and "[合并转发聊天记录 开始]" in m.text:
+            texts.append(m.text)
+        if m.reply_to_text and "[合并转发聊天记录 开始]" in m.reply_to_text:
+            texts.append(m.reply_to_text)
+    stats = summarize_forward_blocks(texts)
+    if not stats:
+        return ""
+    sp_list = "、".join(stats["speakers"][:8])
+    extra_sp = f" 等 {stats['speaker_count']} 人" if stats["speaker_count"] > 8 else ""
+    sp_clause = f"（涉及发言人: {sp_list}{extra_sp}）" if sp_list else ""
+    return (
+        f"[转发聊天记录解析提示] 上下文包含 {stats['blocks']} 份已展开的合并转发聊天记录"
+        f"（共约 {stats['entry_count']} 条消息{sp_clause}）。"
+        f"如果用户要求解析、总结、梳理或查找其中的信息，请按发言人、时间脉络、核心观点/结论及附带图片内容进行清晰提炼。"
+    )
 
 
 def _build_archive_hint(session_key: str, window_state: ActiveWindowState | None) -> str:
@@ -417,6 +438,9 @@ def format_context_prompt(
         arch_hint = _build_archive_hint(snapshot.session_key, window_state)
         if arch_hint:
             out.append(arch_hint)
+        fwd_hint = _build_forward_parse_hint(messages)
+        if fwd_hint:
+            out.append(fwd_hint)
         if vision_enabled and all_image_paths:
             unique_paths = list(dict.fromkeys(all_image_paths))
             out.append(
@@ -449,6 +473,9 @@ def format_context_prompt(
         f"追发补充条数={snapshot.extra_messages_collected}{time_clause}。"
         f"请作为「{bot_name}」结合以下上下文直接给出自然、简洁的回复内容{mod_clause}："
     )
+    fwd_hint = _build_forward_parse_hint(messages)
+    if fwd_hint:
+        header.append(fwd_hint)
     if vision_enabled and all_image_paths:
         unique_paths = list(dict.fromkeys(all_image_paths))
         header.append(
@@ -525,6 +552,9 @@ def format_delta_prompt(
     arch_hint = _build_archive_hint(snapshot.session_key, window_state)
     if arch_hint:
         out.append(arch_hint)
+    fwd_hint = _build_forward_parse_hint(delta_messages)
+    if fwd_hint:
+        out.append(fwd_hint)
     if vision_enabled and delta_image_paths:
         unique_paths = list(dict.fromkeys(delta_image_paths))
         out.append(

@@ -15,6 +15,7 @@ from typing import Any, Literal
 from urllib.parse import urlparse
 
 from ..config import PlatformConfig
+from ..forward_parser import format_forward_timestamp, parse_qq_json_card, parse_qq_xml_card
 from ..models import IncomingMessage, MediaAttachment, SceneType, Segment
 from .base import (
     MessageLookupFn,
@@ -411,23 +412,36 @@ class OneBotV11Adapter(PlatformAdapter):
         if self._ws is None or not fwd_id:
             return None
         rpc_timeout = max(30.0, self.config.rpc_timeout_seconds)
-        param_variants = [{"id": fwd_id}, {"message_id": fwd_id}]
+        param_variants: list[dict[str, Any]] = [{"id": fwd_id}]
+        coerced_mid = _maybe_int(fwd_id)
+        param_variants.append({"message_id": coerced_mid})
+        if coerced_mid != fwd_id:
+            param_variants.append({"message_id": fwd_id})
+        param_variants.append({"res_id": fwd_id})
+        param_variants.append({"resid": fwd_id})
+
+        last_err: str = ""
         for params in param_variants:
             try:
                 resp = await self.call_action("get_forward_msg", params, timeout=rpc_timeout)
             except Exception as exc:
+                last_err = str(exc)
                 logger.debug("[%s] get_forward_msg(%s) 查询失败: %s", self.adapter_id, params, exc)
                 continue
             if resp.get("status") != "ok" and resp.get("retcode") != 0:
+                last_err = str(resp.get("wording") or resp.get("message") or resp.get("retcode") or "failed")
                 continue
             data = resp.get("data")
             if isinstance(data, list):
                 return data
             if isinstance(data, dict):
-                for key in ("messages", "message", "nodes"):
+                for key in ("messages", "message", "nodes", "content"):
                     val = data.get(key)
                     if isinstance(val, list):
                         return val
+                if data.get("type") == "node" or "content" in data or "message" in data:
+                    return [data]
+        logger.warning("[%s] get_forward_msg(%s) 全部参数变体均未获取到转发节点 (%s)", self.adapter_id, fwd_id[:48], last_err or "empty")
         return None
 
     async def _expand_forward_nodes(
@@ -439,6 +453,7 @@ class OneBotV11Adapter(PlatformAdapter):
         attachment_source: Literal["message", "reply", "forward"],
         depth: int = 0,
         node_budget: list[int] | None = None,
+        title: str = "",
     ) -> str:
         """Recursively expand nodes in a merged-forward message with depth & node-count guards."""
         indent = "  " * depth
@@ -446,6 +461,9 @@ class OneBotV11Adapter(PlatformAdapter):
             return f"{indent}[合并转发嵌套超过 {_MAX_FORWARD_DEPTH} 层，已截断]"
         budget = node_budget if node_budget is not None else [_MAX_FORWARD_NODES]
         lines: list[str] = [f"{indent}[合并转发聊天记录 开始]"]
+        clean_title = (title or "").strip()
+        if clean_title:
+            lines.append(f"{indent}来源: {clean_title}")
 
         for node in nodes:
             if budget[0] <= 0:
@@ -480,7 +498,9 @@ class OneBotV11Adapter(PlatformAdapter):
             if isinstance(ts_raw, (int, float)) and ts_raw > 0:
                 try:
                     norm_ts = _normalize_timestamp(ts_raw)
-                    ts_prefix = f"[{dt.datetime.fromtimestamp(norm_ts).strftime('%H:%M:%S')}] "
+                    ts_str = format_forward_timestamp(norm_ts)
+                    if ts_str:
+                        ts_prefix = f"[{ts_str}] "
                 except Exception:
                     ts_prefix = ""
 
@@ -489,6 +509,16 @@ class OneBotV11Adapter(PlatformAdapter):
                 raw_content = payload.get("message")
             if raw_content is None:
                 raw_content = payload.get("raw_message", "")
+            # Some NapCat builds JSON-encode nested segment arrays inside forward nodes
+            if isinstance(raw_content, str):
+                stripped_rc = raw_content.strip()
+                if stripped_rc.startswith("[") and stripped_rc.endswith("]"):
+                    try:
+                        decoded_rc = json.loads(stripped_rc)
+                        if isinstance(decoded_rc, list):
+                            raw_content = decoded_rc
+                    except json.JSONDecodeError:
+                        pass
 
             node_segments = parse_onebot_segments(raw_content)
             rendered = await self._render_segments_async(
@@ -674,15 +704,31 @@ class OneBotV11Adapter(PlatformAdapter):
             elif seg.type == "video":
                 parts.append("[视频]")
             elif seg.type == "file":
-                parts.append(f"[文件:{seg.data.get('name', '')}]")
+                fname = str(seg.data.get("name") or seg.data.get("file") or "").strip()
+                parts.append(f"[文件:{fname}]" if fname else "[文件]")
+            elif seg.type == "location":
+                loc_title = str(seg.data.get("title") or seg.data.get("content") or "").strip()
+                parts.append(f"[位置:{loc_title}]" if loc_title else "[位置]")
             elif seg.type == "forward":
                 inline_nodes = seg.data.get("content")
+                if isinstance(inline_nodes, str):
+                    try:
+                        decoded_inline = json.loads(inline_nodes)
+                        if isinstance(decoded_inline, list):
+                            inline_nodes = decoded_inline
+                    except json.JSONDecodeError:
+                        inline_nodes = None
+                elif isinstance(inline_nodes, dict):
+                    inline_nodes = [inline_nodes]
+
                 fwd_id = str(
                     seg.data.get("id")
                     or seg.data.get("res_id")
                     or seg.data.get("resid")
+                    or seg.data.get("message_id")
                     or ""
                 ).strip()
+                fwd_title = str(seg.data.get("title") or seg.data.get("source") or "").strip()
                 if fwd_id and fwd_id in visited:
                     parts.append("[合并转发消息(循环引用已跳过)]")
                     continue
@@ -705,12 +751,38 @@ class OneBotV11Adapter(PlatformAdapter):
                         attachment_source=fwd_source,
                         depth=depth,
                         node_budget=node_budget,
+                        title=fwd_title,
                     )
                     parts.append(f"\n{expanded}\n")
                 else:
                     parts.append("[合并转发消息]")
             elif seg.type in ("json", "xml"):
-                parts.append("[卡片消息]")
+                raw_card = seg.data.get("data")
+                if raw_card is None:
+                    raw_card = seg.data.get("content") or seg.data.get("text") or ""
+                card = parse_qq_json_card(raw_card) if seg.type == "json" else parse_qq_xml_card(raw_card)
+                if card.is_multimsg:
+                    if card.resid and card.resid in visited:
+                        parts.append("[合并转发消息(循环引用已跳过)]")
+                        continue
+                    nodes = await self._fetch_forward_nodes(card.resid) if card.resid else None
+                    if nodes:
+                        next_visited = visited | ({card.resid} if card.resid else set())
+                        fwd_source = "reply" if attachment_source == "reply" else "forward"
+                        expanded = await self._expand_forward_nodes(
+                            nodes,
+                            visited_forwards=next_visited,
+                            attachments=attachments if attachments is not None else [],
+                            attachment_source=fwd_source,
+                            depth=depth,
+                            node_budget=node_budget,
+                            title=card.title,
+                        )
+                        parts.append(f"\n{expanded}\n")
+                    else:
+                        parts.append(f"\n{card.rendered_text}\n")
+                else:
+                    parts.append(card.rendered_text)
 
         return self._normalize_rendered_text(parts)
 

@@ -17,6 +17,7 @@ from typing import Any
 import aiohttp
 
 from ..config import PlatformConfig
+from ..forward_parser import parse_wechat_forward_item, parse_wechat_record_xml
 from ..models import IncomingMessage, MediaAttachment, Segment
 from .base import MessageLookupFn, OnMessageFn, PlatformAdapter, WsConnectFn
 
@@ -802,6 +803,27 @@ class WeixinILinkAdapter(PlatformAdapter):
         text_parts: list[str] = []
         attachments: list[MediaAttachment] = []
         reply_to_text: str | None = None
+        reply_to_msg_id: str | None = None
+
+        def _append_wx_image_meta(meta: dict[str, Any], *, source: str) -> None:
+            enc_p = str(meta.get("encrypt_query_param") or "").strip()
+            f_url = str(meta.get("full_url") or "").strip()
+            a_key = str(meta.get("aes_key") or "").strip()
+            if not (enc_p or f_url):
+                return
+            ref_payload = json.dumps(
+                {"encrypt_query_param": enc_p, "full_url": f_url, "aes_key": a_key},
+                ensure_ascii=False,
+            )
+            key_seed = enc_p or f_url
+            attachments.append(
+                MediaAttachment(
+                    kind="image",
+                    file_id=ref_payload,
+                    file_name=f"wx_{hashlib.md5(key_seed.encode('utf-8')).hexdigest()[:12]}.jpg",
+                    source=source,  # type: ignore[arg-type]
+                )
+            )
 
         for it in items:
             if not isinstance(it, dict):
@@ -811,35 +833,52 @@ class WeixinILinkAdapter(PlatformAdapter):
                 ti = it.get("text_item") if isinstance(it.get("text_item"), dict) else {}
                 txt = str(ti.get("text") or "").strip()
                 if txt:
-                    text_parts.append(txt)
+                    parsed_xml = parse_wechat_record_xml(txt)
+                    text_parts.append(parsed_xml or txt)
                 ref = it.get("ref_msg")
                 if isinstance(ref, dict):
+                    ref_mid = str(ref.get("message_id") or ref.get("msg_id") or "").strip()
+                    if ref_mid:
+                        reply_to_msg_id = ref_mid
                     ref_title = str(ref.get("title") or "").strip()
                     ref_inner = ref.get("message_item") if isinstance(ref.get("message_item"), dict) else {}
-                    ref_ti = ref_inner.get("text_item") if isinstance(ref_inner.get("text_item"), dict) else {}
-                    ref_body = str(ref_ti.get("text") or ref_title).strip()
-                    if ref_body:
-                        reply_to_text = ref_body
+                    ref_fwd_txt, ref_fwd_imgs = parse_wechat_forward_item(ref_inner)
+                    if ref_fwd_txt:
+                        for img_m in ref_fwd_imgs:
+                            _append_wx_image_meta(img_m, source="reply")
+                        reply_to_text = ref_fwd_txt
+                    else:
+                        ref_ti = ref_inner.get("text_item") if isinstance(ref_inner.get("text_item"), dict) else {}
+                        ref_raw = str(ref_ti.get("text") or ref_title).strip()
+                        if ref_raw:
+                            parsed_ref_xml = parse_wechat_record_xml(ref_raw)
+                            reply_to_text = parsed_ref_xml or ref_raw
+                        elif isinstance(ref_inner.get("image_item"), dict):
+                            im = ref_inner["image_item"]
+                            media = im.get("media") if isinstance(im.get("media"), dict) else {}
+                            _append_wx_image_meta(
+                                {
+                                    "encrypt_query_param": media.get("encrypt_query_param"),
+                                    "full_url": media.get("full_url"),
+                                    "aes_key": im.get("aeskey") or media.get("aes_key"),
+                                },
+                                source="reply",
+                            )
+                            reply_to_text = "[图片]"
+                        elif isinstance(ref_inner.get("file_item"), dict):
+                            fname = str(ref_inner["file_item"].get("file_name") or "未命名文件").strip()
+                            reply_to_text = f"[文件: {fname}]"
             elif itype == 2 or isinstance(it.get("image_item"), dict):
                 im = it.get("image_item") if isinstance(it.get("image_item"), dict) else {}
                 media = im.get("media") if isinstance(im.get("media"), dict) else {}
-                enc_param = str(media.get("encrypt_query_param") or "").strip()
-                full_url = str(media.get("full_url") or "").strip()
-                aes_key = str(im.get("aeskey") or media.get("aes_key") or "").strip()
-                if enc_param or full_url:
-                    ref_payload = json.dumps(
-                        {"encrypt_query_param": enc_param, "full_url": full_url, "aes_key": aes_key},
-                        ensure_ascii=False,
-                    )
-                    key_seed = enc_param or full_url
-                    attachments.append(
-                        MediaAttachment(
-                            kind="image",
-                            file_id=ref_payload,
-                            file_name=f"wx_{hashlib.md5(key_seed.encode('utf-8')).hexdigest()[:12]}.jpg",
-                            source="message",
-                        )
-                    )
+                _append_wx_image_meta(
+                    {
+                        "encrypt_query_param": media.get("encrypt_query_param"),
+                        "full_url": media.get("full_url"),
+                        "aes_key": im.get("aeskey") or media.get("aes_key"),
+                    },
+                    source="message",
+                )
                 text_parts.append("[图片]")
             elif itype == 3 or isinstance(it.get("voice_item"), dict):
                 vi = it.get("voice_item") if isinstance(it.get("voice_item"), dict) else {}
@@ -854,6 +893,14 @@ class WeixinILinkAdapter(PlatformAdapter):
                 text_parts.append(f"[文件: {fname}]")
             elif itype == 5 or isinstance(it.get("video_item"), dict):
                 text_parts.append("[视频]")
+            else:
+                fwd_txt, fwd_imgs = parse_wechat_forward_item(it)
+                if fwd_txt:
+                    for img_m in fwd_imgs:
+                        _append_wx_image_meta(img_m, source="forward")
+                    text_parts.append(fwd_txt)
+                else:
+                    logger.debug("[%s] 忽略未识别微信消息项 type=%s keys=%s", self.adapter_id, itype, sorted(it.keys()))
 
         combined_text = "\n".join(p for p in text_parts if p).strip()
         if not combined_text and not attachments:
@@ -885,6 +932,7 @@ class WeixinILinkAdapter(PlatformAdapter):
             text=combined_text,
             timestamp=ts_val,
             raw_segments=[Segment(type="text", data={"text": combined_text})] if combined_text else [],
+            reply_to_msg_id=reply_to_msg_id,
             reply_to_text=reply_to_text,
             raw_event=dict(raw),
             attachments=attachments,

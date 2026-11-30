@@ -1167,7 +1167,8 @@ def format_db_history_rows(rows: list[tuple[Any, ...]], *, bot_label: str = "机
         except Exception:
             t_str = "-"
         who = bot_label if role == "assistant" else f"{sender_name}({user_id})"
-        q_part = f' [引用: "{reply_to_text[:80]}"]' if reply_to_text else ""
+        q_limit = 300 if "[合并转发聊天记录" in str(reply_to_text or "") else 80
+        q_part = f' [引用: "{reply_to_text[:q_limit]}"]' if reply_to_text else ""
         att_part = ""
         try:
             atts = json.loads(attachments_json or "[]")

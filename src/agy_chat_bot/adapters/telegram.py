@@ -11,6 +11,7 @@ from typing import Any
 import aiohttp
 
 from ..config import PlatformConfig
+from ..forward_parser import format_telegram_forward_prefix
 from ..models import IncomingMessage, MediaAttachment, Segment
 from .base import MessageLookupFn, OnMessageFn, PlatformAdapter, WsConnectFn
 
@@ -307,6 +308,9 @@ class TelegramAdapter(PlatformAdapter):
         if body_tags:
             tag_str = " ".join(body_tags)
             text = f"{text} {tag_str}".strip() if text else tag_str
+        fwd_prefix = format_telegram_forward_prefix(raw_msg)
+        if fwd_prefix:
+            text = f"{fwd_prefix} {text}".strip() if text else fwd_prefix
 
         # Detect explicit @bot mentions via Telegram entities + fallback text match
         at_targets: list[str] = []
@@ -353,6 +357,9 @@ class TelegramAdapter(PlatformAdapter):
             if r_tags:
                 r_tag_str = " ".join(r_tags)
                 r_text = f"{r_text} {r_tag_str}".strip() if r_text else r_tag_str
+            r_fwd_prefix = format_telegram_forward_prefix(reply_obj)
+            if r_fwd_prefix:
+                r_text = f"{r_fwd_prefix} {r_text}".strip() if r_text else r_fwd_prefix
             reply_to_text = r_text or None
             if reply_to_msg_id and not reply_to_text and self._message_lookup is not None:
                 cached = self._message_lookup(self.adapter_id, reply_to_msg_id)

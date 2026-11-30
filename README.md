@@ -7,10 +7,10 @@
 ## 主要功能
 
 - **原生接入官方 `agy` CLI**：完整支持 Skill、MCP 与本地工作区权限隔离，按会话复用常驻进程。
-- **多平台同时接入**：
-  - **QQ（OneBot v11）**：兼容 NapCat / LLBot 正向 WebSocket，支持私聊、群聊、引用回复、图片/语音等多模态消息。
-  - **个人微信（官方 iLink / ClawBot）**：原生支持官方 `weixin_ilink` 协议，在 WebUI 中一键生成二维码扫码登录，无需第三方 Hook 或魔改客户端。
-  - **Telegram Bot & 通用 WebSocket**：开箱支持长轮询 / 代理复用及自定义协议接入。
+- **多平台同时接入与转发记录深度解析**：
+  - **QQ（OneBot v11）**：兼容 NapCat / LLBot 正向 WebSocket，支持私聊、群聊、引用回复、图片/语音等多模态消息，以及**合并转发聊天记录深度解析**（原生 `forward` 节点、`com.tencent.multimsg` JSON / `viewMultiMsg` XML 卡片自动拉取展开、多层嵌套转发、内置图片提取与过期预览回退、普通分享卡片解析）。
+  - **个人微信（官方 iLink / ClawBot）**：原生支持官方 `weixin_ilink` 协议，在 WebUI 中一键生成二维码扫码登录，支持合并转发聊天记录 XML（`<recorditem>` / `<recordinfo>` 嵌套展开）与结构化转发项解析。
+  - **Telegram Bot & 通用 WebSocket**：开箱支持长轮询、代理复用、转发来源（群聊/频道/用户）解析及自定义协议接入。
 - **长期记忆与混合 RAG 知识库**：
   - 内置 SQLite FTS5（BM25）长期记忆与知识库检索，零额外依赖开箱即用；支持全局 / 群聊 / 私聊 / 用户四级作用域隔离。
   - 支持上下文自动压缩时**自动提炼长期记忆**，并通过原生 MCP（`agy_memory`）允许模型主动读写记忆、检索知识库。
