@@ -1,5 +1,7 @@
 # Agy Chat Bot
 
+> 111觉得好用的话给项目点个star
+
 基于官方原生 Antigravity CLI（`agy`）的轻量多平台聊天机器人，可将 Antigravity CLI 中的 Gemini 能力无缝接入日常聊天客户端，把 `agy` 当作群聊与私聊 AI 助手使用。
 
 它直接调用官方 `agy` CLI 的 `stream-json` 协议，无需中间桥接层，支持同时接入 **QQ（NapCat / LLBot OneBot v11）**、**个人微信（官方 iLink / ClawBot 扫码直连）**、**Telegram Bot** 及自定义 WebSocket 客户端，自带 **WebUI 可视化控制台** 与 **Windows 桌面控制台（`--gui`）**，支持 Windows 一键部署（Linux 部署已提供脚本，持续完善中）。
@@ -65,3 +67,5 @@ python -m agy_chat_bot.rag_local_service --preload
 
 - 开源协议：[MIT License](LICENSE)
 - 社区交流：[LINUX DO](https://linux.do/)
+
+111觉得好用的话给项目点个star
