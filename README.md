@@ -65,7 +65,7 @@ python -m agy_chat_bot.rag_local_service --preload
 
 ## 开源与社区
 
-- 开源协议：[MIT License](LICENSE)
+- 许可协议：[PolyForm Noncommercial License 1.0.0](LICENSE)（详见 [NOTICE](NOTICE)，**仅限非商业用途，未经作者书面授权禁止任何直接商业使用、收费部署或转售**）
 - 社区交流：[LINUX DO](https://linux.do/)
 
 111觉得好用的话给项目点个star

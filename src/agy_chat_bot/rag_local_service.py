@@ -5,6 +5,7 @@ import asyncio
 import logging
 import math
 import os
+from pathlib import Path
 import time
 from typing import Any
 
@@ -60,17 +61,52 @@ class LocalRagEngine:
         self.embed_model_name = (embed_model or "").strip()
         self.rerank_model_name = (rerank_model or "").strip()
         self.cache_dir = (cache_dir or "").strip() or None
+        self.prefer_gpu = bool(prefer_gpu)
         self.providers = _detect_ort_providers(prefer_gpu=prefer_gpu)
         self._embedder: Any = None
+        self._embed_backend: str = "fastembed"
         self._reranker: Any = None
         self._lock = asyncio.Lock()
+
+    def _is_sentence_transformer_model(self) -> bool:
+        name = self.embed_model_name
+        if not name:
+            return False
+        if name.startswith("st:"):
+            return True
+        p = Path(name)
+        return p.is_dir() and ((p / "modules.json").exists() or (p / "config.json").exists())
 
     def _load_embedder_sync(self) -> Any:
         if self._embedder is not None:
             return self._embedder
+        t0 = time.monotonic()
+        if self._is_sentence_transformer_model():
+            import torch  # type: ignore[import-not-found]
+            from sentence_transformers import SentenceTransformer  # type: ignore[import-not-found]
+
+            model_ref = self.embed_model_name[3:].strip() if self.embed_model_name.startswith("st:") else self.embed_model_name
+            use_cuda = self.prefer_gpu and torch.cuda.is_available()
+            device = "cuda" if use_cuda else "cpu"
+            logger.info("正在加载本地 SentenceTransformer Embedding 模型: %s (device=%s)", model_ref, device)
+            try:
+                model = SentenceTransformer(model_ref, device=device)
+                if use_cuda:
+                    model.half()
+                self._embedder = model
+                self._embed_backend = f"sentence_transformers:{device}"
+            except Exception as exc:
+                if use_cuda:
+                    logger.warning("CUDA 加载 SentenceTransformer 失败 (%s)，回退至 CPU", exc)
+                    self._embedder = SentenceTransformer(model_ref, device="cpu")
+                    self._embed_backend = "sentence_transformers:cpu"
+                else:
+                    raise
+            logger.info("SentenceTransformer Embedding 模型就绪 (backend=%s, 耗时 %.2fs)", self._embed_backend, time.monotonic() - t0)
+            return self._embedder
+
         from fastembed import TextEmbedding  # type: ignore[import-not-found]
 
-        t0 = time.monotonic()
         logger.info("正在加载本地 Embedding 模型: %s (providers=%s)", self.embed_model_name, self.providers)
         kwargs: dict[str, Any] = {"model_name": self.embed_model_name, "providers": self.providers}
         if self.cache_dir:
@@ -81,6 +117,7 @@ class LocalRagEngine:
             logger.warning("GPU provider 加载 Embedding 失败 (%s)，回退至 CPUExecutionProvider", exc)
             kwargs["providers"] = ["CPUExecutionProvider"]
             self._embedder = TextEmbedding(**kwargs)
+        self._embed_backend = "fastembed"
         logger.info("Embedding 模型就绪 (耗时 %.2fs)", time.monotonic() - t0)
         return self._embedder
 
@@ -116,6 +153,14 @@ class LocalRagEngine:
         async with self._lock:
             def _run() -> list[list[float]]:
                 model = self._load_embedder_sync()
+                if self._embed_backend.startswith("sentence_transformers"):
+                    vecs = model.encode(
+                        texts,
+                        batch_size=16,
+                        normalize_embeddings=True,
+                        show_progress_bar=False,
+                    )
+                    return [v.tolist() for v in vecs]
                 return [vec.tolist() for vec in model.embed(texts)]
 
             return await asyncio.to_thread(_run)
@@ -151,6 +196,7 @@ def build_rag_app(engine: LocalRagEngine) -> web.Application:
             {
                 "ok": True,
                 "embed_model": engine.embed_model_name,
+                "embed_backend": engine._embed_backend,
                 "rerank_model": engine.rerank_model_name,
                 "providers": engine.providers,
                 "embed_loaded": engine._embedder is not None,
