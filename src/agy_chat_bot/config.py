@@ -404,6 +404,25 @@ class MemoryConfig:
 
 
 @dataclass(slots=True)
+class TTSConfig:
+    enabled: bool = False
+    provider: str = "gpt_sovits"  # "gpt_sovits" | "openai_compatible" | "edge_tts"
+    api_base: str = "http://127.0.0.1:9880"
+    api_key: str = ""
+    model: str = ""
+    voice: str = "zh-CN-XiaoyiNeural"
+    ref_audio_path: str = ""
+    prompt_text: str = ""
+    prompt_lang: str = "zh"
+    text_lang: str = "auto"
+    speed_factor: float = 1.0
+    trigger_mode: str = "smart"  # "smart" | "always_short" | "tag_only"
+    max_chars: int = 120
+    also_send_text: bool = False
+    timeout_seconds: float = 45.0
+
+
+@dataclass(slots=True)
 class LoggingConfig:
     level: str = "INFO"
 
@@ -426,6 +445,7 @@ class BotConfig:
     reply: ReplyConfig = field(default_factory=ReplyConfig)
     agy: AgyConfig = field(default_factory=AgyConfig)
     memory: MemoryConfig = field(default_factory=MemoryConfig)
+    tts: TTSConfig = field(default_factory=TTSConfig)
     webui: WebUIConfig = field(default_factory=WebUIConfig)
     logging: LoggingConfig = field(default_factory=LoggingConfig)
     base_dir: Path = field(default_factory=lambda: Path("."))
@@ -1067,6 +1087,31 @@ def load_config_from_dict(
         chunk_overlap=max(0, min(1000, int(mm.get("chunk_overlap", 80)))),
     )
 
+    tt = _as_dict(raw.get("tts"))
+    tts_provider = str(tt.get("provider", "gpt_sovits") or "gpt_sovits").strip().lower()
+    if tts_provider not in ("gpt_sovits", "openai_compatible", "edge_tts"):
+        tts_provider = "gpt_sovits"
+    tts_trigger = str(tt.get("trigger_mode", "smart") or "smart").strip().lower()
+    if tts_trigger not in ("smart", "always_short", "tag_only"):
+        tts_trigger = "smart"
+    tts = TTSConfig(
+        enabled=bool(tt.get("enabled", False)),
+        provider=tts_provider,
+        api_base=str(tt.get("api_base", "http://127.0.0.1:9880") or "http://127.0.0.1:9880").strip(),
+        api_key=str(tt.get("api_key", "") or "").strip(),
+        model=str(tt.get("model", "") or "").strip(),
+        voice=str(tt.get("voice", "zh-CN-XiaoyiNeural") or "zh-CN-XiaoyiNeural").strip(),
+        ref_audio_path=str(tt.get("ref_audio_path", "") or "").strip(),
+        prompt_text=str(tt.get("prompt_text", "") or "").strip(),
+        prompt_lang=str(tt.get("prompt_lang", "zh") or "zh").strip(),
+        text_lang=str(tt.get("text_lang", "auto") or "auto").strip(),
+        speed_factor=max(0.5, min(2.0, float(tt.get("speed_factor", 1.0) or 1.0))),
+        trigger_mode=tts_trigger,
+        max_chars=max(20, min(500, int(tt.get("max_chars", 120) or 120))),
+        also_send_text=bool(tt.get("also_send_text", False)),
+        timeout_seconds=max(5.0, min(180.0, float(tt.get("timeout_seconds", 45.0) or 45.0))),
+    )
+
     wu = _as_dict(raw.get("webui"))
     webui = WebUIConfig(
         enabled=bool(wu.get("enabled", wu.get("enable", False))),
@@ -1097,6 +1142,7 @@ def load_config_from_dict(
         reply=reply,
         agy=agy,
         memory=memory,
+        tts=tts,
         webui=webui,
         logging=logging_cfg,
         base_dir=base_dir,
@@ -1435,6 +1481,23 @@ def config_to_dict(cfg: BotConfig) -> dict[str, Any]:
             "rerank_candidate_multiplier": cfg.memory.rerank_candidate_multiplier,
             "chunk_size": cfg.memory.chunk_size,
             "chunk_overlap": cfg.memory.chunk_overlap,
+        },
+        "tts": {
+            "enabled": cfg.tts.enabled,
+            "provider": cfg.tts.provider,
+            "api_base": cfg.tts.api_base,
+            "api_key": cfg.tts.api_key,
+            "model": cfg.tts.model,
+            "voice": cfg.tts.voice,
+            "ref_audio_path": cfg.tts.ref_audio_path,
+            "prompt_text": cfg.tts.prompt_text,
+            "prompt_lang": cfg.tts.prompt_lang,
+            "text_lang": cfg.tts.text_lang,
+            "speed_factor": cfg.tts.speed_factor,
+            "trigger_mode": cfg.tts.trigger_mode,
+            "max_chars": cfg.tts.max_chars,
+            "also_send_text": cfg.tts.also_send_text,
+            "timeout_seconds": cfg.tts.timeout_seconds,
         },
         "webui": {
             "enabled": cfg.webui.enabled,

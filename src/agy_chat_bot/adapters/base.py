@@ -82,6 +82,17 @@ class PlatformAdapter(ABC):
         """Send an image/GIF (bytes, base64://, URL, or local file path) to the target channel."""
         raise NotImplementedError(f"{self.platform_name} 适配器暂不支持发送图片")
 
+    async def send_voice(
+        self,
+        target: IncomingMessage,
+        audio: bytes | str | Path,
+        *,
+        ext: str = "wav",
+        quote_trigger: bool = False,
+    ) -> str | None:
+        """Send a voice bubble (bytes, base64://, URL, or local file path) to the target channel."""
+        raise NotImplementedError(f"{self.platform_name} 适配器暂不支持发送语音")
+
     async def resolve_image_source(self, attachment: MediaAttachment) -> dict[str, str]:
         """Optional hook for platform adapters to resolve fresh image URL/local file via RPC."""
         return {}

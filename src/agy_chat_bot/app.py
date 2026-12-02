@@ -33,6 +33,7 @@ from .collector import ActiveWindowState, DebouncedReplyManager, GroupContextSto
 from .config import BotConfig, ModelProfileConfig, PromptConfig, ScheduledTaskConfig, save_config
 from .extensions import McpManager, SkillsManager
 from .forward_parser import has_pending_forward
+from .tts_service import extract_voice_tags, should_auto_voice_reply, synthesize_speech
 from .identities import IdentityResolver, ResolvedIdentity
 from .media import (
     _ALLOWED_EXTS,
@@ -2210,6 +2211,7 @@ class BotApplication:
         )
 
         reply_text, bg_tasks = extract_bg_tasks(reply_text)
+        reply_text, explicit_voice_tags = extract_voice_tags(reply_text)
         if not self.channel_guard.is_activated(snapshot.session_key):
             logger.info("[%s] 推理完成后检测到该会话已重置为静默/禁言态，取消后台任务与回复", runner_key)
             return
@@ -2222,7 +2224,7 @@ class BotApplication:
                     quote_flag=quote_flag,
                     at_flag=at_flag,
                 )
-            if not reply_text.strip():
+            if not reply_text.strip() and not explicit_voice_tags:
                 reply_text = "收到，已交给后台子代理处理，完成后马上发出来，期间可以继续正常聊天~"
 
         if self.config.content_safety.enabled and self.config.content_safety.check_output:
@@ -2233,10 +2235,14 @@ class BotApplication:
                     await self._send_direct_reply(snapshot.trigger_message, self.config.content_safety.block_reply.strip())
                 return
 
-        segments = split_and_clean_reply(reply_text, self.config.reply)
-        if not segments:
-            logger.info("[%s] 回复经清理后为空，跳过发送", runner_key)
-            return
+        trigger_has_audio = any(a.kind == "audio" for a in (snapshot.trigger_message.attachments or []))
+        voice_utterances, suppress_plain_text = should_auto_voice_reply(
+            cfg=self.config.tts,
+            trigger_text=snapshot.trigger_message.text,
+            trigger_has_audio=trigger_has_audio,
+            reply_text=reply_text,
+            explicit_voice_tags=explicit_voice_tags,
+        )
 
         adapter = self.registry.get(snapshot.adapter_id)
         if adapter is None:
@@ -2244,6 +2250,52 @@ class BotApplication:
             return
         if not self.channel_guard.is_activated(snapshot.session_key):
             logger.info("[%s] 发送前检测到该会话已重置为静默/禁言态，跳过发送", runner_key)
+            return
+
+        voice_sent_count = 0
+        if voice_utterances and hasattr(adapter, "send_voice"):
+            for utt in voice_utterances:
+                try:
+                    audio_bytes, audio_ext = await synthesize_speech(utt, self.config.tts)
+                    await adapter.send_voice(
+                        snapshot.trigger_message,
+                        audio_bytes,
+                        ext=audio_ext,
+                        quote_trigger=quote_flag,
+                    )
+                    voice_sent_count += 1
+                    logger.info("[%s] 已发送语音回复 (%s, %d bytes, %d chars)", runner_key, audio_ext, len(audio_bytes), len(utt))
+                except NotImplementedError:
+                    logger.info("[%s] 平台 %s 暂不支持语音发送，自动降级为文本", runner_key, snapshot.platform)
+                    break
+                except Exception as exc:
+                    logger.warning("[%s] 语音合成或发送失败，自动降级为文本: %s", runner_key, exc)
+                    break
+
+        if voice_sent_count > 0 and suppress_plain_text:
+            self.context_store.cache_message(
+                adapter_id=snapshot.adapter_id,
+                message_id=f"voice_{uuid.uuid4().hex[:10]}",
+                user_id=getattr(adapter, "self_id", snapshot.trigger_message.self_id) or snapshot.trigger_message.self_id,
+                sender_name=self.config.bot_name,
+                text=f"[语音回复] {' '.join(voice_utterances)}",
+                timestamp=time.time(),
+                scene=snapshot.scene,
+                channel_id=snapshot.channel_id,
+                channel_name=snapshot.trigger_message.channel_name,
+                is_from_bot=True,
+                session_key=snapshot.session_key,
+            )
+            return
+
+        if voice_sent_count == 0 and explicit_voice_tags and not reply_text.strip():
+            # Fallback to plain text if AI only output <agy_voice> but TTS failed
+            reply_text = "\n".join(explicit_voice_tags)
+
+        segments = split_and_clean_reply(reply_text, self.config.reply)
+        if not segments:
+            if voice_sent_count == 0:
+                logger.info("[%s] 回复经清理后为空，跳过发送", runner_key)
             return
 
         self_id = getattr(adapter, "self_id", snapshot.trigger_message.self_id) or snapshot.trigger_message.self_id

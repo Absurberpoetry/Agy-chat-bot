@@ -1127,3 +1127,65 @@ class OneBotV11Adapter(PlatformAdapter):
         if isinstance(data, dict) and data.get("message_id") is not None:
             return str(data["message_id"])
         return None
+
+    async def send_voice(
+        self,
+        target: IncomingMessage,
+        audio: bytes | str | Path,
+        *,
+        ext: str = "wav",
+        quote_trigger: bool = False,
+    ) -> str | None:
+        """Send a QQ voice bubble (`record` CQ segment) via OneBot v11 / NapCat."""
+        if isinstance(audio, bytes):
+            file_spec = "base64://" + base64.b64encode(audio).decode("ascii")
+        elif isinstance(audio, Path):
+            file_spec = "base64://" + base64.b64encode(audio.read_bytes()).decode("ascii")
+        else:
+            raw_str = str(audio).strip()
+            if raw_str.lower().startswith(("http://", "https://", "base64://", "file://")):
+                file_spec = raw_str
+            else:
+                p = Path(raw_str)
+                file_spec = "base64://" + base64.b64encode(p.read_bytes()).decode("ascii") if p.is_file() else raw_str
+
+        # QQ / NapCat requires `record` to be sent as a standalone segment (no mixed reply/text)
+        segments: list[dict[str, Any]] = [{"type": "record", "data": {"file": file_spec}}]
+        rpc_timeout = max(30.0, self.config.rpc_timeout_seconds)
+        if target.scene == "group":
+            try:
+                resp = await self.call_action(
+                    "send_group_msg",
+                    {"group_id": _maybe_int(target.channel_id), "message": segments},
+                    timeout=rpc_timeout,
+                )
+            except Exception as exc:
+                mute_err = self._is_muted_send_error(exc)
+                if mute_err and self._on_group_ban is not None:
+                    await self._on_group_ban(self.adapter_id, target.channel_id, True, 0.0, f"send_voice_error:{mute_err[:80]}")
+                raise
+            mute_err = self._is_muted_send_error(resp)
+            if mute_err and self._on_group_ban is not None:
+                await self._on_group_ban(self.adapter_id, target.channel_id, True, 0.0, f"send_voice_failed:{mute_err[:80]}")
+        else:
+            resp = await self.call_action(
+                "send_private_msg",
+                {"user_id": _maybe_int(target.channel_id), "message": segments},
+                timeout=rpc_timeout,
+            )
+
+        if isinstance(resp, dict) and (
+            str(resp.get("status") or "").lower() == "failed"
+            or resp.get("retcode") not in (0, None)
+        ):
+            detail = " ".join(
+                str(resp.get(k) or "") for k in ("wording", "msg", "message", "error")
+            ).strip()
+            raise RuntimeError(
+                f"OneBot 发送语音失败 (status={resp.get('status')}, retcode={resp.get('retcode')}): {detail or 'unknown'}"
+            )
+
+        data = resp.get("data") if isinstance(resp, dict) else None
+        if isinstance(data, dict) and data.get("message_id") is not None:
+            return str(data["message_id"])
+        return None

@@ -3323,6 +3323,62 @@
                   <div class="inline-field"><span>内容过滤正则（选填）</span><input id="cfg_seg_clean" class="mono" placeholder="留空不过滤"></div>
                 </div>
               </div>
+
+              <div class="cfg-row" data-rel-key="tts_enabled">
+                <div class="cfg-k"><div class="cfg-title">语音合成回复 (TTS)</div><div class="cfg-desc">支持本地 GPT-SoVITS v2（角色音色克隆）、OpenAI 兼容 TTS API 或免费 Edge-TTS；QQ（NapCat）直接发语音气泡，Telegram 发语音条</div></div>
+                <div class="cfg-v" style="gap:12px">
+                  <button type="button" class="sm" onclick="testTtsConfig()">🔊 测试语音合成</button>
+                  <label class="switch"><input type="checkbox" id="cfg_tts_en"><span class="track"></span><span class="thumb"></span></label>
+                </div>
+              </div>
+
+              <div class="cfg-row" data-rel-key="tts_provider">
+                <div class="cfg-k"><div class="cfg-title">TTS 引擎与触发模式</div><div class="cfg-desc">智能按需：用户要求发语音 / 收到语音消息 / AI 主动输出 &lt;agy_voice&gt; 时自动发语音；超过字数上限防刷屏自动改发文字</div></div>
+                <div class="cfg-v pair">
+                  <div class="inline-field">
+                    <span>语音引擎</span>
+                    <select id="cfg_tts_provider">
+                      <option value="gpt_sovits">GPT-SoVITS v2（本地开源克隆，推荐）</option>
+                      <option value="openai_compatible">OpenAI 兼容 API（硅基流动/Fish/MiniMax）</option>
+                      <option value="edge_tts">Edge-TTS（微软免费免部署）</option>
+                    </select>
+                  </div>
+                  <div class="inline-field">
+                    <span>触发模式</span>
+                    <select id="cfg_tts_trigger">
+                      <option value="smart">智能按需（语音要求/回语音/标签）</option>
+                      <option value="always_short">短回复默认发语音</option>
+                      <option value="tag_only">仅 AI 输出 &lt;agy_voice&gt; 标签时</option>
+                    </select>
+                  </div>
+                </div>
+              </div>
+
+              <div class="cfg-row" data-rel-key="tts_endpoint">
+                <div class="cfg-k"><div class="cfg-title">TTS 接口地址与参数</div><div class="cfg-desc">GPT-SoVITS 默认 http://127.0.0.1:9880；OpenAI 兼容填 /v1 地址与 API Key</div></div>
+                <div class="cfg-v pair">
+                  <div class="inline-field"><span>API Base URL</span><input id="cfg_tts_api_base" class="mono" placeholder="http://127.0.0.1:9880"></div>
+                  <div class="inline-field"><span>API Key（本地可留空）</span><input id="cfg_tts_api_key" type="password" class="mono" placeholder="选填"></div>
+                </div>
+              </div>
+
+              <div class="cfg-row" data-rel-key="tts_sovits">
+                <div class="cfg-k"><div class="cfg-title">GPT-SoVITS 参考音频与文本</div><div class="cfg-desc">填写服务器本地 5~10 秒干净干声路径与对应台词文本（用于零样本/微调音色克隆）</div></div>
+                <div class="cfg-v pair">
+                  <div class="inline-field"><span>参考音频路径 (ref_audio_path)</span><input id="cfg_tts_ref_audio" class="mono" placeholder="C:\Users\star\Desktop\agy-bot\data\tts\ref.wav"></div>
+                  <div class="inline-field"><span>参考音频文本 (prompt_text)</span><input id="cfg_tts_prompt_text" placeholder="参考音频里说的话"></div>
+                </div>
+              </div>
+
+              <div class="cfg-row" data-rel-key="tts_options">
+                <div class="cfg-k"><div class="cfg-title">音色、语速与防刷屏上限</div><div class="cfg-desc">Edge-TTS/OpenAI 填音色名（如 zh-CN-XiaoyiNeural）；单条语音字数上限默认 120 字</div></div>
+                <div class="cfg-v pair">
+                  <div class="inline-field"><span>音色 / 模型名</span><input id="cfg_tts_voice" class="mono" placeholder="zh-CN-XiaoyiNeural"></div>
+                  <div class="inline-field"><span>最大字数上限</span><input id="cfg_tts_max_chars" type="number" min="20" max="500" value="120"></div>
+                  <div class="inline-field"><span>语速倍率 (0.5~2.0)</span><input id="cfg_tts_speed" type="number" step="0.05" min="0.5" max="2.0" value="1.0"></div>
+                  <div class="inline-field"><label style="display:inline-flex;align-items:center;gap:6px">语音同时附带文字<span class="switch"><input type="checkbox" id="cfg_tts_also_text"><span class="track"></span><span class="thumb"></span></span></label></div>
+                </div>
+              </div>
             </div>
           </div>
 
@@ -8123,6 +8179,19 @@ async function loadConfig() {
     document.getElementById('cfg_seg_regex').value = seg.regex || '[\\s\\S]+?(?:\\|\\|\\||$)';
     segWordsDraft = Array.isArray(seg.split_words) ? [...seg.split_words] : ['|||'];
     renderSegWordTags();
+
+    const tts = data.tts || {};
+    document.getElementById('cfg_tts_en').checked = !!tts.enabled;
+    document.getElementById('cfg_tts_provider').value = tts.provider || 'gpt_sovits';
+    document.getElementById('cfg_tts_trigger').value = tts.trigger_mode || 'smart';
+    document.getElementById('cfg_tts_api_base').value = tts.api_base || 'http://127.0.0.1:9880';
+    document.getElementById('cfg_tts_api_key').value = tts.api_key || '';
+    document.getElementById('cfg_tts_ref_audio').value = tts.ref_audio_path || '';
+    document.getElementById('cfg_tts_prompt_text').value = tts.prompt_text || '';
+    document.getElementById('cfg_tts_voice').value = tts.voice || 'zh-CN-XiaoyiNeural';
+    document.getElementById('cfg_tts_max_chars').value = tts.max_chars ?? 120;
+    document.getElementById('cfg_tts_speed').value = tts.speed_factor ?? 1.0;
+    document.getElementById('cfg_tts_also_text').checked = !!tts.also_send_text;
     document.getElementById('cfg_seg_clean').value = seg.content_cleanup_rule ?? '';
     document.getElementById('cfg_seg_thresh').value = seg.words_count_threshold ?? 10000;
     updateSegmentedVisibility();
@@ -8333,6 +8402,20 @@ async function saveAllConfig() {
   c.reply.segmented_reply.log_base = Number(document.getElementById('cfg_seg_logbase').value || 2.6);
   c.reply.segmented_reply.regex = document.getElementById('cfg_seg_regex').value;
   c.reply.segmented_reply.split_words = [...segWordsDraft];
+
+  c.tts = Object.assign({}, c.tts || {}, {
+    enabled: document.getElementById('cfg_tts_en').checked,
+    provider: document.getElementById('cfg_tts_provider').value || 'gpt_sovits',
+    trigger_mode: document.getElementById('cfg_tts_trigger').value || 'smart',
+    api_base: document.getElementById('cfg_tts_api_base').value.trim() || 'http://127.0.0.1:9880',
+    api_key: document.getElementById('cfg_tts_api_key').value.trim(),
+    ref_audio_path: document.getElementById('cfg_tts_ref_audio').value.trim(),
+    prompt_text: document.getElementById('cfg_tts_prompt_text').value.trim(),
+    voice: document.getElementById('cfg_tts_voice').value.trim() || 'zh-CN-XiaoyiNeural',
+    max_chars: Math.max(20, Math.min(500, Number(document.getElementById('cfg_tts_max_chars').value || 120))),
+    speed_factor: Math.max(0.5, Math.min(2.0, Number(document.getElementById('cfg_tts_speed').value || 1.0))),
+    also_send_text: document.getElementById('cfg_tts_also_text').checked,
+  });
   c.reply.segmented_reply.content_cleanup_rule = document.getElementById('cfg_seg_clean').value;
   c.reply.segmented_reply.words_count_threshold = Number(document.getElementById('cfg_seg_thresh').value);
 
@@ -13754,6 +13837,25 @@ async function reindexMemoryEmbeddings() {
     hideAppSplash(false);
   }
 })();
+
+async function testTtsConfig() {
+  const tts = {
+    provider: document.getElementById('cfg_tts_provider').value || 'gpt_sovits',
+    api_base: document.getElementById('cfg_tts_api_base').value.trim() || 'http://127.0.0.1:9880',
+    api_key: document.getElementById('cfg_tts_api_key').value.trim(),
+    ref_audio_path: document.getElementById('cfg_tts_ref_audio').value.trim(),
+    prompt_text: document.getElementById('cfg_tts_prompt_text').value.trim(),
+    voice: document.getElementById('cfg_tts_voice').value.trim() || 'zh-CN-XiaoyiNeural',
+    speed_factor: Number(document.getElementById('cfg_tts_speed').value || 1.0),
+  };
+  toast('正在测试语音合成...', 'info');
+  try {
+    const res = await api('/api/tts/test', { method: 'POST', body: JSON.stringify({ tts, text: '你好呀，语音合成测试成功！' }) });
+    toast(`语音合成成功！(${res.ext}, ${(res.bytes / 1024).toFixed(1)} KB, ${res.elapsed_ms}ms)`, 'ok');
+  } catch (e) {
+    toast('语音合成失败: ' + (e.message || e), 'err');
+  }
+}
 </script>
 </body>
 </html>

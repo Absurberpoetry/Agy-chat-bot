@@ -650,3 +650,43 @@ class TelegramAdapter(PlatformAdapter):
         if isinstance(res, dict) and res.get("message_id") is not None:
             return str(res["message_id"])
         return None
+
+    async def send_voice(
+        self,
+        target: IncomingMessage,
+        audio: bytes | str | Path,
+        *,
+        ext: str = "wav",
+        quote_trigger: bool = False,
+    ) -> str | None:
+        from ..tts_service import convert_audio_to_ogg_opus
+
+        chat_id = self._coerce_chat_id(target.channel_id)
+        if isinstance(audio, bytes):
+            raw_bytes = audio
+        elif isinstance(audio, Path):
+            raw_bytes = audio.read_bytes()
+        else:
+            s = str(audio or "").strip()
+            if s.lower().startswith("base64://"):
+                raw_bytes = base64.b64decode(s[len("base64://") :])
+            else:
+                raw_bytes = Path(s).read_bytes()
+
+        ogg_bytes = raw_bytes if ext.lower().lstrip(".") == "ogg" else await convert_audio_to_ogg_opus(raw_bytes, ext)
+        method = "sendVoice" if ogg_bytes else "sendAudio"
+        field_name = "voice" if ogg_bytes else "audio"
+        send_bytes = ogg_bytes if ogg_bytes else raw_bytes
+        filename = "voice.ogg" if ogg_bytes else f"voice.{ext.lstrip('.') or 'wav'}"
+
+        form = aiohttp.FormData()
+        form.add_field("chat_id", str(chat_id))
+        rp = self._reply_params(target, quote_trigger)
+        if rp is not None:
+            import json as _json
+            form.add_field("reply_parameters", _json.dumps(rp))
+        form.add_field(field_name, send_bytes, filename=filename)
+        res = await self._api_call(method, form_data=form, timeout_seconds=45.0)
+        if isinstance(res, dict) and res.get("message_id") is not None:
+            return str(res["message_id"])
+        return None

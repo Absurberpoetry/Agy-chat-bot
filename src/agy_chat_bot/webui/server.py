@@ -245,6 +245,7 @@ class WebUIServer:
         app.router.add_post("/api/actions/reset-sessions", self._handle_reset_sessions)
         app.router.add_post("/api/actions/clear-circuit", self._handle_clear_circuit)
         app.router.add_post("/api/playground/chat", self._handle_playground_chat)
+        app.router.add_post("/api/tts/test", self._handle_tts_test)
 
         app.router.add_get("/api/chat-data/sessions", self._handle_list_chat_sessions)
         app.router.add_get("/api/chat-data/messages", self._handle_get_chat_messages)
@@ -1137,6 +1138,40 @@ class WebUIServer:
         self._bot.runner.clear_circuit_breaker()
         logger.info("WebUI 手动重置 Antigravity 熔断器")
         return web.json_response({"ok": True})
+
+    async def _handle_tts_test(self, request: web.Request) -> web.Response:
+        self._require_auth(request)
+        from ..config import TTSConfig
+        from ..tts_service import synthesize_speech
+
+        try:
+            body = await request.json()
+        except Exception:
+            body = {}
+        tts_raw = body.get("tts") if isinstance(body.get("tts"), dict) else {}
+        text = str(body.get("text") or "你好呀，语音合成测试成功！").strip()
+        cur = self._bot.config.tts
+        test_cfg = TTSConfig(
+            enabled=True,
+            provider=str(tts_raw.get("provider", cur.provider) or cur.provider).strip().lower(),
+            api_base=str(tts_raw.get("api_base", cur.api_base) or cur.api_base).strip(),
+            api_key=str(tts_raw.get("api_key", cur.api_key) or cur.api_key).strip(),
+            model=str(tts_raw.get("model", cur.model) or cur.model).strip(),
+            voice=str(tts_raw.get("voice", cur.voice) or cur.voice).strip(),
+            ref_audio_path=str(tts_raw.get("ref_audio_path", cur.ref_audio_path) or cur.ref_audio_path).strip(),
+            prompt_text=str(tts_raw.get("prompt_text", cur.prompt_text) or cur.prompt_text).strip(),
+            prompt_lang=str(tts_raw.get("prompt_lang", cur.prompt_lang) or cur.prompt_lang).strip(),
+            text_lang=str(tts_raw.get("text_lang", cur.text_lang) or cur.text_lang).strip(),
+            speed_factor=float(tts_raw.get("speed_factor", cur.speed_factor) or cur.speed_factor),
+            timeout_seconds=float(tts_raw.get("timeout_seconds", cur.timeout_seconds) or cur.timeout_seconds),
+        )
+        t0 = time.monotonic()
+        try:
+            audio_bytes, ext = await synthesize_speech(text, test_cfg)
+            elapsed_ms = int((time.monotonic() - t0) * 1000)
+            return web.json_response({"ok": True, "bytes": len(audio_bytes), "ext": ext, "elapsed_ms": elapsed_ms})
+        except Exception as exc:
+            return web.json_response({"ok": False, "error": str(exc)}, status=400)
 
     async def _handle_playground_chat(self, request: web.Request) -> web.Response:
         self._require_auth(request)
