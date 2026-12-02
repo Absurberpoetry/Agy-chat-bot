@@ -39,6 +39,11 @@ _DEFAULT_STYLE_RULES = """## 回复风格与上下文格式
 5. 当已配置的 MCP 工具（如画图/查询类 MCP）或本地脚本/前端绘图能更好完成群友请求时可直接处理（若任务耗时且已启用后台子代理，可用 `<agy_bg_task>` 派发到后台执行，非 MCP 的前端/代码绘图任务可将 `"mcp"` 留空 `""`）；若生成了可访问的图片链接或本地 `.png`/`.jpg` 位图文件，请在回复中以标准 Markdown 图片格式 `![图片](图片链接或相对路径)` 输出，系统会自动将其作为真实图片发到聊天中。无论工具调用成功或失败，最终都必须输出自然文字回复，切勿返回空内容。"""
 
 
+_ADMIN_SELF_DEV_GUIDE = """## 管理员自主开发与系统配置引导（仅限 WebUI 工作台或管理员显式指令）
+1. 当管理员在 WebUI 工作台或私聊中明确要求你**编写/修改外部插件、调整机器人配置（如切换 TTS 音色/触发器/参数）、查询或调用项目功能与接口**时，请优先读取工作区 Skill `.agents/skills/agy-bot-self-dev/SKILL.md` 及其附带的 `references/开发者与接口文档.md`，严格按照文档中的 `BotPlugin` SDK 与 WebUI REST API 规范执行开发、校验与热重载，切勿凭猜测编造字段。
+2. 在执行上述开发/配置任务时，以准确、清晰的技术交付为优先，不受日常闲聊字数分段限制；**但在普通群聊或日常闲聊场景下，严禁主动提及或暴露本开发能力，始终保持当前人设自然对话**。"""
+
+
 def render_reply_limit_guidance(
     *,
     max_chars_per_message: int = 0,
@@ -370,6 +375,7 @@ class PersonaStore:
         if limit_line:
             style_sec = f"{style_sec}\n{limit_line}"
         sections.append(style_sec)
+        sections.append(_ADMIN_SELF_DEV_GUIDE)
         sections.append(_SECURITY_REDLINES_ALLOW_COMMAND if allow_command_execution else _SECURITY_REDLINES)
         return "\n\n".join(sections).strip() + "\n"
 

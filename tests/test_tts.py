@@ -118,6 +118,77 @@ class TTSServiceUnitTest(unittest.IsolatedAsyncioTestCase):
         with self.assertRaises(ValueError):
             await synthesize_speech("测试一下", cfg)
 
+    async def test_webui_tts_voices_list_and_traversal_guard(self) -> None:
+        import json
+        import tempfile
+        from types import SimpleNamespace
+        from aiohttp.test_utils import make_mocked_request
+        from agy_chat_bot.webui.server import WebUIServer
+
+        with tempfile.TemporaryDirectory() as tmp:
+            data_dir = Path(tmp)
+            vdir = data_dir / "tts" / "voices"
+            vdir.mkdir(parents=True)
+            (vdir / "v1.wav").write_bytes(b"RIFF0000WAVEfmt ")
+            (vdir / "v2.wav").write_bytes(b"RIFF1111WAVEfmt ")
+            (vdir / "voices.json").write_text(
+                json.dumps(
+                    {
+                        "voices": [
+                            {
+                                "id": "an_1",
+                                "name": "小猫版",
+                                "file": "v1.wav",
+                                "prompt_text": "你好呀",
+                            }
+                        ]
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            fake_bot = SimpleNamespace(
+                _data_dir=data_dir,
+                config=SimpleNamespace(
+                    webui=SimpleNamespace(host="127.0.0.1", port=6185, username="", password=""),
+                ),
+            )
+            srv = WebUIServer(fake_bot, fake_bot.config.webui)  # type: ignore[arg-type]
+            req = make_mocked_request("GET", "/api/tts/voices")
+            resp = await srv._handle_list_tts_voices(req)
+            body = json.loads(resp.text)
+            self.assertTrue(body["ok"])
+            self.assertEqual(len(body["data"]), 2)
+            self.assertEqual(body["data"][0]["id"], "an_1")
+            self.assertEqual(body["data"][0]["prompt_text"], "你好呀")
+            self.assertEqual(body["data"][1]["file"], "v2.wav")
+
+            bad_req = make_mocked_request("GET", "/api/tts/voices/..%2Fsecret.wav", match_info={"filename": "../secret.wav"})
+            bad_resp = await srv._handle_get_tts_voice_file(bad_req)
+            self.assertEqual(bad_resp.status, 400)
+
+    def test_self_dev_skill_and_gemini_guidance(self) -> None:
+        import tempfile
+        from agy_chat_bot.extensions import parse_skill_md
+        from agy_chat_bot.persona_store import PersonaStore
+
+        repo_root = Path(__file__).resolve().parents[1]
+        skill_md = repo_root / "skills" / "agy-bot-self-dev" / "SKILL.md"
+        doc_md = repo_root / "docs" / "开发者与接口文档.md"
+        self.assertTrue(skill_md.is_file())
+        self.assertTrue(doc_md.is_file())
+        name, desc, body = parse_skill_md(skill_md.read_text(encoding="utf-8"))
+        self.assertEqual(name, "agy-bot-self-dev")
+        self.assertIn("插件", desc)
+        self.assertIn("开发者与接口文档.md", body)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            store = PersonaStore(p / "personas.json", p / "workspace")
+            rendered = store.render_gemini_md("", bot_name="安挽行")
+            self.assertIn("agy-bot-self-dev/SKILL.md", rendered)
+            self.assertIn("开发者与接口文档.md", rendered)
+
 
 if __name__ == "__main__":
     unittest.main()

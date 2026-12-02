@@ -3363,9 +3363,20 @@
               </div>
 
               <div class="cfg-row" data-rel-key="tts_sovits">
-                <div class="cfg-k"><div class="cfg-title">GPT-SoVITS 参考音频与文本</div><div class="cfg-desc">填写服务器本地 5~10 秒干净干声路径与对应台词文本（用于零样本/微调音色克隆）</div></div>
+                <div class="cfg-k"><div class="cfg-title">GPT-SoVITS 参考音色预设与音频</div><div class="cfg-desc">可直接从服务器 <span class="mono">data/tts/voices/</span> 选择预设音色并试听，或手动填写参考音频路径与台词文本</div></div>
                 <div class="cfg-v pair">
-                  <div class="inline-field"><span>参考音频路径 (ref_audio_path)</span><input id="cfg_tts_ref_audio" class="mono" placeholder="C:\Users\star\Desktop\agy-bot\data\tts\ref.wav"></div>
+                  <div class="inline-field" style="grid-column:1/-1">
+                    <span>预设音色选择（自动填充路径与台词）</span>
+                    <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+                      <select id="cfg_tts_voice_preset" onchange="applyTtsVoicePreset()" style="flex:1;min-width:220px">
+                        <option value="">-- 自定义 / 从预设音色选择 --</option>
+                      </select>
+                      <button type="button" class="sm" onclick="previewTtsVoicePreset()">▶ 试听原声</button>
+                      <button type="button" class="sm" onclick="loadTtsVoicePresets()">🔄 刷新</button>
+                    </div>
+                    <audio id="tts_preview_audio" controls style="display:none;width:100%;margin-top:6px;height:32px"></audio>
+                  </div>
+                  <div class="inline-field"><span>参考音频路径 (ref_audio_path)</span><input id="cfg_tts_ref_audio" class="mono" placeholder="C:\Users\star\Desktop\agy-bot\data\tts\voices\anwanxing_01_kitten.wav"></div>
                   <div class="inline-field"><span>参考音频文本 (prompt_text)</span><input id="cfg_tts_prompt_text" placeholder="参考音频里说的话"></div>
                 </div>
               </div>
@@ -8188,6 +8199,7 @@ async function loadConfig() {
     document.getElementById('cfg_tts_api_key').value = tts.api_key || '';
     document.getElementById('cfg_tts_ref_audio').value = tts.ref_audio_path || '';
     document.getElementById('cfg_tts_prompt_text').value = tts.prompt_text || '';
+    loadTtsVoicePresets(tts.ref_audio_path || '');
     document.getElementById('cfg_tts_voice').value = tts.voice || 'zh-CN-XiaoyiNeural';
     document.getElementById('cfg_tts_max_chars').value = tts.max_chars ?? 120;
     document.getElementById('cfg_tts_speed').value = tts.speed_factor ?? 1.0;
@@ -13838,6 +13850,69 @@ async function reindexMemoryEmbeddings() {
   }
 })();
 
+let _ttsVoicePresets = [];
+let _ttsPreviewObjectUrl = null;
+
+async function loadTtsVoicePresets(matchPath) {
+  const sel = document.getElementById('cfg_tts_voice_preset');
+  if (!sel) return;
+  try {
+    const res = await api('/api/tts/voices');
+    const items = Array.isArray(res.data) ? res.data : [];
+    _ttsVoicePresets = items;
+    const curPath = (matchPath !== undefined ? matchPath : (document.getElementById('cfg_tts_ref_audio')?.value || '')).trim().toLowerCase();
+    sel.innerHTML = '<option value="">-- 自定义 / 从预设音色选择 (' + items.length + ' 个可用) --</option>';
+    let matchedId = '';
+    for (const v of items) {
+      const opt = document.createElement('option');
+      opt.value = v.id;
+      opt.textContent = v.name + (v.description ? ' — ' + v.description : '');
+      sel.appendChild(opt);
+      if (curPath && (v.path.toLowerCase() === curPath || curPath.endsWith(v.file.toLowerCase()))) {
+        matchedId = v.id;
+      }
+    }
+    if (matchedId) sel.value = matchedId;
+  } catch (e) {
+    console.warn('加载 TTS 音色预设失败:', e);
+  }
+}
+
+function applyTtsVoicePreset() {
+  const sel = document.getElementById('cfg_tts_voice_preset');
+  if (!sel || !sel.value) return;
+  const v = _ttsVoicePresets.find(x => x.id === sel.value);
+  if (!v) return;
+  document.getElementById('cfg_tts_ref_audio').value = v.path || '';
+  if (v.prompt_text) {
+    document.getElementById('cfg_tts_prompt_text').value = v.prompt_text;
+  }
+  toast('已切换到预设音色「' + v.name + '」，请点击底部「保存全部配置」生效', 'ok');
+}
+
+async function previewTtsVoicePreset() {
+  const sel = document.getElementById('cfg_tts_voice_preset');
+  const audioEl = document.getElementById('tts_preview_audio');
+  if (!sel || !audioEl) return;
+  const v = _ttsVoicePresets.find(x => x.id === sel.value);
+  if (!v) {
+    toast('请先在下拉框中选择一个预设音色', 'err');
+    return;
+  }
+  try {
+    const resp = await fetch(v.url, { credentials: 'same-origin' });
+    if (!resp.ok) throw new Error('HTTP ' + resp.status);
+    const blob = await resp.blob();
+    if (_ttsPreviewObjectUrl) URL.revokeObjectURL(_ttsPreviewObjectUrl);
+    _ttsPreviewObjectUrl = URL.createObjectURL(blob);
+    audioEl.src = _ttsPreviewObjectUrl;
+    audioEl.style.display = 'block';
+    await audioEl.play();
+  } catch (e) {
+    toast('试听原声失败: ' + (e.message || e), 'err');
+  }
+}
+
 async function testTtsConfig() {
   const tts = {
     provider: document.getElementById('cfg_tts_provider').value || 'gpt_sovits',
@@ -13850,8 +13925,16 @@ async function testTtsConfig() {
   };
   toast('正在测试语音合成...', 'info');
   try {
-    const res = await api('/api/tts/test', { method: 'POST', body: JSON.stringify({ tts, text: '你好呀，语音合成测试成功！' }) });
+    const res = await api('/api/tts/test', { method: 'POST', body: JSON.stringify({ tts, text: '你好呀，语音合成测试成功！', return_audio: true }) });
     toast(`语音合成成功！(${res.ext}, ${(res.bytes / 1024).toFixed(1)} KB, ${res.elapsed_ms}ms)`, 'ok');
+    if (res.audio_b64) {
+      const audioEl = document.getElementById('tts_preview_audio');
+      if (audioEl) {
+        audioEl.src = `data:${res.mime || 'audio/wav'};base64,${res.audio_b64}`;
+        audioEl.style.display = 'block';
+        audioEl.play().catch(() => {});
+      }
+    }
   } catch (e) {
     toast('语音合成失败: ' + (e.message || e), 'err');
   }

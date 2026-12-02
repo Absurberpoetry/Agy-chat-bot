@@ -246,6 +246,8 @@ class WebUIServer:
         app.router.add_post("/api/actions/clear-circuit", self._handle_clear_circuit)
         app.router.add_post("/api/playground/chat", self._handle_playground_chat)
         app.router.add_post("/api/tts/test", self._handle_tts_test)
+        app.router.add_get("/api/tts/voices", self._handle_list_tts_voices)
+        app.router.add_get("/api/tts/voices/{filename}", self._handle_get_tts_voice_file)
 
         app.router.add_get("/api/chat-data/sessions", self._handle_list_chat_sessions)
         app.router.add_get("/api/chat-data/messages", self._handle_get_chat_messages)
@@ -1169,9 +1171,102 @@ class WebUIServer:
         try:
             audio_bytes, ext = await synthesize_speech(text, test_cfg)
             elapsed_ms = int((time.monotonic() - t0) * 1000)
-            return web.json_response({"ok": True, "bytes": len(audio_bytes), "ext": ext, "elapsed_ms": elapsed_ms})
+            resp_payload: dict[str, Any] = {
+                "ok": True,
+                "bytes": len(audio_bytes),
+                "ext": ext,
+                "elapsed_ms": elapsed_ms,
+            }
+            if body.get("return_audio") and len(audio_bytes) <= 4 * 1024 * 1024:
+                import base64
+                mime_map = {
+                    ".wav": "audio/wav",
+                    ".mp3": "audio/mpeg",
+                    ".ogg": "audio/ogg",
+                    ".flac": "audio/flac",
+                }
+                resp_payload["audio_b64"] = base64.b64encode(audio_bytes).decode("ascii")
+                resp_payload["mime"] = mime_map.get(ext.lower(), "audio/wav")
+            return web.json_response(resp_payload)
         except Exception as exc:
             return web.json_response({"ok": False, "error": str(exc)}, status=400)
+
+    def _get_tts_voices_dir(self) -> Path:
+        data_dir = getattr(self._bot, "_data_dir", None) or self._bot.config.resolve_path(self._bot.config.agy.data_dir)
+        return Path(data_dir) / "tts" / "voices"
+
+    async def _handle_list_tts_voices(self, request: web.Request) -> web.Response:
+        self._require_auth(request)
+        voices_dir = self._get_tts_voices_dir()
+        allowed_exts = {".wav", ".mp3", ".ogg", ".flac", ".m4a"}
+        manifest_items: dict[str, dict[str, Any]] = {}
+        manifest_order: list[str] = []
+        manifest_path = voices_dir / "voices.json"
+        if manifest_path.is_file():
+            try:
+                raw = json.loads(manifest_path.read_text(encoding="utf-8-sig"))
+                entries = raw.get("voices") if isinstance(raw, dict) else raw
+                if isinstance(entries, list):
+                    for item in entries:
+                        if not isinstance(item, dict):
+                            continue
+                        fname = str(item.get("file") or "").strip()
+                        if fname and "/" not in fname and "\\" not in fname and ".." not in fname:
+                            manifest_items[fname] = item
+                            manifest_order.append(fname)
+            except Exception as exc:
+                logger.warning("读取 TTS 音色清单 voices.json 失败: %s", exc)
+
+        discovered: list[str] = []
+        if voices_dir.is_dir():
+            for p in sorted(voices_dir.iterdir(), key=lambda x: x.name.lower()):
+                if p.is_file() and p.suffix.lower() in allowed_exts:
+                    discovered.append(p.name)
+
+        ordered_files: list[str] = []
+        for fn in manifest_order:
+            if fn in discovered and fn not in ordered_files:
+                ordered_files.append(fn)
+        for fn in discovered:
+            if fn not in ordered_files:
+                ordered_files.append(fn)
+
+        items: list[dict[str, Any]] = []
+        for fn in ordered_files:
+            fp = (voices_dir / fn).resolve()
+            meta = manifest_items.get(fn, {})
+            items.append(
+                {
+                    "id": str(meta.get("id") or fp.stem),
+                    "name": str(meta.get("name") or fp.stem),
+                    "description": str(meta.get("description") or ""),
+                    "file": fn,
+                    "path": str(fp),
+                    "prompt_text": str(meta.get("prompt_text") or ""),
+                    "prompt_lang": str(meta.get("prompt_lang") or "zh"),
+                    "size_bytes": fp.stat().st_size if fp.is_file() else 0,
+                    "url": f"/api/tts/voices/{fn}",
+                }
+            )
+        return web.json_response(
+            {
+                "ok": True,
+                "voices_dir": str(voices_dir.resolve()),
+                "data": items,
+            }
+        )
+
+    async def _handle_get_tts_voice_file(self, request: web.Request) -> web.StreamResponse:
+        self._require_auth(request)
+        filename = (request.match_info.get("filename") or "").strip()
+        if not filename or "/" in filename or "\\" in filename or ".." in filename:
+            return web.json_response({"ok": False, "error": "非法文件名"}, status=400)
+        allowed_exts = {".wav", ".mp3", ".ogg", ".flac", ".m4a"}
+        voices_dir = self._get_tts_voices_dir().resolve()
+        target = (voices_dir / filename).resolve()
+        if target.parent != voices_dir or target.suffix.lower() not in allowed_exts or not target.is_file():
+            return web.json_response({"ok": False, "error": "音频文件不存在"}, status=404)
+        return web.FileResponse(path=target)
 
     async def _handle_playground_chat(self, request: web.Request) -> web.Response:
         self._require_auth(request)
