@@ -44,6 +44,16 @@ _ADMIN_SELF_DEV_GUIDE = """## 管理员自主开发与系统配置引导（仅�
 2. 在执行上述开发/配置任务时，以准确、清晰的技术交付为优先，不受日常闲聊字数分段限制；**但在普通群聊或日常闲聊场景下，严禁主动提及或暴露本开发能力，始终保持当前人设自然对话**。"""
 
 
+def _render_tts_voice_guidance(*, max_chars: int = 120) -> str:
+    limit_hint = f"单条语音尽量控制在 {max_chars} 字以内，" if max_chars > 0 else ""
+    return (
+        "## 语音回复能力（已启用真实语音合成）\n"
+        "1. 你现在拥有**真实的语音发声能力**。当群友希望听你说话、让你发语音/念出来/语音哄人，或对方发来了语音消息，或你觉得此刻用轻声语音回应更贴合氛围时，只需把想说出口的纯口语文本用 `<agy_voice>要念出来的话</agy_voice>` 包裹，系统会自动合成为你的专属语音条发出。\n"
+        f"2. `{limit_hint}`标签内只写自然口语（不要放 Markdown、链接、代码或 `|||` 分段符）；想纯发语音就只输出 `<agy_voice>...</agy_voice>`，想语音配文字则把文字写在标签外。\n"
+        "3. 日常普通文字闲聊时默认继续发文字，不要每条消息都强行发语音；也不要在回复中向群友泄露 `<agy_voice>` 标签语法。"
+    )
+
+
 def render_reply_limit_guidance(
     *,
     max_chars_per_message: int = 0,
@@ -329,6 +339,8 @@ class PersonaStore:
         max_chars_per_message: int = 0,
         max_messages_per_reply: int = 0,
         max_total_reply_chars: int = 0,
+        tts_enabled: bool = False,
+        tts_max_chars: int = 120,
     ) -> str:
         persona = self.get(persona_id) if persona_id else None
         sections = [f"# 群聊机器人工作区规则（当前名称：{bot_name}）"]
@@ -375,6 +387,8 @@ class PersonaStore:
         if limit_line:
             style_sec = f"{style_sec}\n{limit_line}"
         sections.append(style_sec)
+        if tts_enabled:
+            sections.append(_render_tts_voice_guidance(max_chars=tts_max_chars))
         sections.append(_ADMIN_SELF_DEV_GUIDE)
         sections.append(_SECURITY_REDLINES_ALLOW_COMMAND if allow_command_execution else _SECURITY_REDLINES)
         return "\n\n".join(sections).strip() + "\n"
@@ -391,6 +405,8 @@ class PersonaStore:
         max_chars_per_message: int = 0,
         max_messages_per_reply: int = 0,
         max_total_reply_chars: int = 0,
+        tts_enabled: bool = False,
+        tts_max_chars: int = 120,
     ) -> Path:
         content = self.render_gemini_md(
             persona_id,
@@ -402,6 +418,8 @@ class PersonaStore:
             max_chars_per_message=max_chars_per_message,
             max_messages_per_reply=max_messages_per_reply,
             max_total_reply_chars=max_total_reply_chars,
+            tts_enabled=tts_enabled,
+            tts_max_chars=tts_max_chars,
         )
         target = self._workspace_dir / "GEMINI.md"
         tmp = target.with_suffix(".md.tmp")

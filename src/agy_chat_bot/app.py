@@ -882,6 +882,8 @@ class BotApplication:
             max_chars_per_message=self.config.reply.max_chars_per_message,
             max_messages_per_reply=self.config.reply.max_messages_per_reply,
             max_total_reply_chars=self.config.reply.max_reply_chars,
+            tts_enabled=self.config.tts.enabled,
+            tts_max_chars=self.config.tts.max_chars,
         )
         self.sync_subagent_workspace_instructions()
         return main_path
