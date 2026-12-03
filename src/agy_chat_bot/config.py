@@ -413,6 +413,7 @@ class TTSConfig:
     voice: str = "zh-CN-XiaoyiNeural"
     ref_audio_path: str = ""
     prompt_text: str = ""
+    instruct_text: str = ""
     prompt_lang: str = "zh"
     text_lang: str = "auto"
     speed_factor: float = 1.0

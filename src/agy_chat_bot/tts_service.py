@@ -22,7 +22,7 @@ _VOICE_TAG_RE = re.compile(
     r"<agy_voice(?:\s+([^>]*))?>\s*([\s\S]*?)\s*</agy_voice>",
     re.IGNORECASE,
 )
-_VOICE_EMO_ATTR_RE = re.compile(r"""emotion\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))""", re.IGNORECASE)
+_VOICE_EMO_ATTR_RE = re.compile(r"""(?:emotion|style|instruct)\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))""", re.IGNORECASE)
 _CODE_BLOCK_RE = re.compile(r"```[\s\S]*?```")
 _INLINE_CODE_RE = re.compile(r"`([^`]*)`")
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
@@ -121,10 +121,18 @@ def resolve_emotion_tts_config(
     *,
     voices_dir: Path | None = None,
 ) -> TTSConfig:
-    """Return an effective TTSConfig overriding ref_audio_path/prompt_text/speed_factor for an emotion."""
-    emo = normalize_voice_emotion(emotion)
-    if not emo or emo == "calm" or (cfg.provider or "").strip().lower() != "gpt_sovits":
+    """Return an effective TTSConfig overriding ref_audio_path/prompt_text/instruct_text/speed_factor."""
+    raw_emo = (emotion or "").strip()
+    emo = normalize_voice_emotion(raw_emo)
+    if (cfg.provider or "").strip().lower() != "gpt_sovits":
         return cfg
+
+    # Free-form natural-language style instruction (e.g. style="极轻极细、带着委屈哭腔")
+    known_keys = {"calm", "shy", "sad", "happy", "anxious"}
+    if raw_emo and emo not in known_keys and len(raw_emo) >= 4:
+        return replace(cfg, instruct_text=raw_emo)
+
+    target_emo = emo or "calm"
 
     search_dirs: list[Path] = []
     if voices_dir is not None:
@@ -145,22 +153,24 @@ def resolve_emotion_tts_config(
         emotions_map = raw.get("emotions") if isinstance(raw, dict) else None
         if not isinstance(emotions_map, dict):
             continue
-        entry = emotions_map.get(emo)
+        entry = emotions_map.get(target_emo)
         if not isinstance(entry, dict):
             continue
+        new_ref = cfg.ref_audio_path
         fname = str(entry.get("file") or "").strip()
-        if not fname or "/" in fname or "\\" in fname or ".." in fname:
-            continue
-        target = (vdir / fname).resolve()
-        if target.parent != vdir.resolve() or not target.is_file():
-            continue
+        if fname and "/" not in fname and "\\" not in fname and ".." not in fname:
+            target = (vdir / fname).resolve()
+            if target.parent == vdir.resolve() and target.is_file():
+                new_ref = str(target)
         new_prompt = str(entry.get("prompt_text") or cfg.prompt_text).strip()
+        new_instruct = str(entry.get("instruct_text") or cfg.instruct_text or "").strip()
         new_lang = str(entry.get("prompt_lang") or cfg.prompt_lang or "zh").strip()
         new_speed = float(entry.get("speed_factor") or cfg.speed_factor or 1.0)
         return replace(
             cfg,
-            ref_audio_path=str(target),
+            ref_audio_path=new_ref,
             prompt_text=new_prompt,
+            instruct_text=new_instruct,
             prompt_lang=new_lang,
             speed_factor=new_speed,
         )
@@ -244,6 +254,7 @@ async def _synthesize_gpt_sovits(text: str, cfg: TTSConfig) -> tuple[bytes, str]
         "text_lang": (cfg.text_lang or "auto").strip() or "auto",
         "ref_audio_path": ref_audio,
         "prompt_text": (cfg.prompt_text or "").strip(),
+        "instruct_text": (cfg.instruct_text or "").strip(),
         "prompt_lang": (cfg.prompt_lang or "zh").strip() or "zh",
         "text_split_method": split_method,
         "batch_size": 1,
