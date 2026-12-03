@@ -2287,7 +2287,7 @@ class BotApplication:
                     logger.info("[%s] 平台 %s 暂不支持语音发送，自动降级为文本", runner_key, snapshot.platform)
                     break
                 except Exception as exc:
-                    logger.warning("[%s] 语音合成或发送失败，自动降级为文本: %s", runner_key, exc)
+                    logger.warning("[%s] 语音合成或发送失败，自动降级为文本: %s: %s", runner_key, type(exc).__name__, exc)
                     break
 
         if voice_sent_count > 0 and suppress_plain_text:

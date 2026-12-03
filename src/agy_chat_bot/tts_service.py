@@ -236,18 +236,24 @@ async def _synthesize_gpt_sovits(text: str, cfg: TTSConfig) -> tuple[bytes, str]
     if not ref_audio:
         raise ValueError("GPT-SoVITS 未配置参考音频路径 (tts.ref_audio_path)")
 
+    # Avoid cut5 splitting on every comma (which runs 5+ sequential passes and triggers timeouts on 4GB GPUs).
+    # Use cut0 (single pass) for short replies <= 65 chars, cut1 (every 4 sentences) for longer text.
+    split_method = "cut0" if len(text) <= 65 else "cut1"
     payload: dict[str, Any] = {
         "text": text,
         "text_lang": (cfg.text_lang or "auto").strip() or "auto",
         "ref_audio_path": ref_audio,
         "prompt_text": (cfg.prompt_text or "").strip(),
         "prompt_lang": (cfg.prompt_lang or "zh").strip() or "zh",
-        "text_split_method": "cut5",
+        "text_split_method": split_method,
+        "batch_size": 1,
+        "parallel_infer": True,
+        "repetition_penalty": 1.35,
         "speed_factor": float(cfg.speed_factor or 1.0),
         "media_type": "wav",
         "streaming_mode": False,
     }
-    timeout = aiohttp.ClientTimeout(total=max(10.0, float(cfg.timeout_seconds or 45.0)))
+    timeout = aiohttp.ClientTimeout(total=max(60.0, float(cfg.timeout_seconds or 60.0)))
     async with aiohttp.ClientSession(timeout=timeout) as session:
         async with session.post(url, json=payload) as resp:
             if resp.status >= 400:
