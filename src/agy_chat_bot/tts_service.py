@@ -22,7 +22,7 @@ _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
 _URL_RE = re.compile(r"https?://\S+", re.IGNORECASE)
 _MD_SYNTAX_RE = re.compile(r"[*_~#>|]+")
 _VOICE_REQUEST_RE = re.compile(
-    r"(?:语音回复|发语音|用语音|语音说|发条语音|发个语音|念出来|读出来|说给我听|讲给我听|voice\s*reply|speak\s*this)",
+    r"(?:(?:来|发|给|说|录|回|整)[一两\d]*[句条个段声]?(?:的)?语音|语音(?:回复|说|讲|回我|发|聊聊|叫|播报)|用语音|念出来|读出来|(?:说|讲|念|读)给我听|听听(?:你的)?声音|听你(?:说|讲)话|voice\s*reply|speak\s*this)",
     re.IGNORECASE,
 )
 

@@ -43,6 +43,9 @@ class TTSServiceUnitTest(unittest.IsolatedAsyncioTestCase):
 
         # User explicitly asks for voice -> speak & suppress duplicate text
         self.assertTrue(user_requested_voice("用语音回复我一下"))
+        self.assertTrue(user_requested_voice("宝宝来句语音"))
+        self.assertTrue(user_requested_voice("发一句语音给我听"))
+        self.assertTrue(user_requested_voice("听听你的声音"))
         utts2, suppress2 = should_auto_voice_reply(
             cfg=cfg, trigger_text="用语音回复我一下", trigger_has_audio=False, reply_text="没问题，这就用语音回你！", explicit_voice_tags=[]
         )
