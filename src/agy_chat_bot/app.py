@@ -2290,6 +2290,11 @@ class BotApplication:
                     logger.warning("[%s] 语音合成或发送失败，自动降级为文本: %s: %s", runner_key, type(exc).__name__, exc)
                     break
 
+        if voice_sent_count == 0 and explicit_voice_pairs and not reply_text.strip():
+            # Clean TTS paralinguistic tags like [breath]/[laughter] if falling back to plain text
+            fallback_txt = " ".join(t for t, _ in explicit_voice_pairs)
+            reply_text = re.sub(r"\[(?:breath|laughter|sigh|cough|gasp)\]", "", fallback_txt, flags=re.IGNORECASE).strip()
+
         if voice_sent_count > 0 and suppress_plain_text:
             self.context_store.cache_message(
                 adapter_id=snapshot.adapter_id,
