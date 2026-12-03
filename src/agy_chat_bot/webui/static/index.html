@@ -13578,13 +13578,10 @@ async function loadMemoryOverview(showToast = false) {
       memories: res.memories || [],
       documents: res.documents || [],
     };
-    const st = memoryOverviewCache.stats;
     const cfg = memoryOverviewCache.config;
     const pill = document.getElementById('memStatsPill');
     if (pill) {
       const chips = [
-        `<span class="mem-stat-chip">记忆 <b>${st.memories_total || 0}</b> (向量 ${st.memories_embedded || 0})</span>`,
-        `<span class="mem-stat-chip">知识库 <b>${st.documents_total || 0}</b> 篇 · <b>${st.chunks_total || 0}</b> 切片</span>`,
         `<span class="mem-stat-chip">${cfg.embedding_enabled ? '向量: <b>' + esc(cfg.embedding_model || '未填') + '</b>' : '模式: <b>本地 BM25</b>'}</span>`,
       ];
       if (cfg.rerank_enabled) {
