@@ -188,9 +188,48 @@ class TTSServiceUnitTest(unittest.IsolatedAsyncioTestCase):
         with tempfile.TemporaryDirectory() as tmp:
             p = Path(tmp)
             store = PersonaStore(p / "personas.json", p / "workspace")
-            rendered = store.render_gemini_md("", bot_name="安挽行")
+            rendered = store.render_gemini_md("", bot_name="安挽行", tts_enabled=True)
             self.assertIn("agy-bot-self-dev/SKILL.md", rendered)
             self.assertIn("开发者与接口文档.md", rendered)
+            self.assertIn("emotion=", rendered)
+
+    def test_voice_emotion_extraction_and_config_routing(self) -> None:
+        import json
+        import tempfile
+        from agy_chat_bot.tts_service import extract_voice_utterances, resolve_emotion_tts_config
+
+        raw = '先文字<agy_voice emotion="shy">唔……别夸我啦</agy_voice>\n<agy_voice emotion="委屈">对不起……</agy_voice>'
+        rem, pairs = extract_voice_utterances(raw)
+        self.assertEqual(rem, "先文字")
+        self.assertEqual(pairs, [("唔……别夸我啦", "shy"), ("对不起……", "sad")])
+
+        with tempfile.TemporaryDirectory() as tmp:
+            vdir = Path(tmp)
+            shy_wav = vdir / "anwanxing_emo_shy.wav"
+            shy_wav.write_bytes(b"RIFF0000WAVEfmt ")
+            (vdir / "voices.json").write_text(
+                json.dumps(
+                    {
+                        "emotions": {
+                            "shy": {
+                                "file": "anwanxing_emo_shy.wav",
+                                "prompt_text": "害羞原台词",
+                                "speed_factor": 0.96,
+                            }
+                        }
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            base_cfg = TTSConfig(enabled=True, provider="gpt_sovits", ref_audio_path=str(vdir / "default.wav"), prompt_text="默认台词")
+            shy_cfg = resolve_emotion_tts_config(base_cfg, "害羞", voices_dir=vdir)
+            self.assertEqual(Path(shy_cfg.ref_audio_path).name, "anwanxing_emo_shy.wav")
+            self.assertEqual(shy_cfg.prompt_text, "害羞原台词")
+            self.assertAlmostEqual(shy_cfg.speed_factor, 0.96)
+            # Unknown emotion falls back to base_cfg
+            same_cfg = resolve_emotion_tts_config(base_cfg, "unknown", voices_dir=vdir)
+            self.assertEqual(same_cfg.ref_audio_path, base_cfg.ref_audio_path)
 
 
 if __name__ == "__main__":

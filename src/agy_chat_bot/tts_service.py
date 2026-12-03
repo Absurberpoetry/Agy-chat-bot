@@ -15,7 +15,14 @@ from .config import TTSConfig
 
 logger = logging.getLogger(__name__)
 
-_VOICE_TAG_RE = re.compile(r"<agy_voice>\s*([\s\S]*?)\s*</agy_voice>", re.IGNORECASE)
+from dataclasses import replace
+import json
+
+_VOICE_TAG_RE = re.compile(
+    r"<agy_voice(?:\s+([^>]*))?>\s*([\s\S]*?)\s*</agy_voice>",
+    re.IGNORECASE,
+)
+_VOICE_EMO_ATTR_RE = re.compile(r"""emotion\s*=\s*(?:"([^"]+)"|'([^']+)'|([^\s"'>]+))""", re.IGNORECASE)
 _CODE_BLOCK_RE = re.compile(r"```[\s\S]*?```")
 _INLINE_CODE_RE = re.compile(r"`([^`]*)`")
 _MD_LINK_RE = re.compile(r"\[([^\]]+)\]\([^)]+\)")
@@ -25,6 +32,78 @@ _VOICE_REQUEST_RE = re.compile(
     r"(?:(?:来|发|给|说|录|回|整)[一两\d]*[句条个段声]?(?:的)?语音|语音(?:回复|说|讲|回我|发|聊聊|叫|播报)|用语音|念出来|读出来|(?:说|讲|念|读)给我听|听听(?:你的)?声音|听你(?:说|讲)话|voice\s*reply|speak\s*this)",
     re.IGNORECASE,
 )
+_EMOTION_ALIASES: dict[str, str] = {
+    "default": "calm",
+    "normal": "calm",
+    "calm": "calm",
+    "neutral": "calm",
+    "平静": "calm",
+    "默认": "calm",
+    "安静": "calm",
+    "shy": "shy",
+    "embarrassed": "shy",
+    "害羞": "shy",
+    "腼腆": "shy",
+    "脸红": "shy",
+    "sad": "sad",
+    "depressed": "sad",
+    "cry": "sad",
+    "grieved": "sad",
+    "委屈": "sad",
+    "难过": "sad",
+    "低落": "sad",
+    "伤心": "sad",
+    "抑郁": "sad",
+    "happy": "happy",
+    "glad": "happy",
+    "warm": "happy",
+    "smile": "happy",
+    "开心": "happy",
+    "高兴": "happy",
+    "温柔": "happy",
+    "愉悦": "happy",
+    "anxious": "anxious",
+    "nervous": "anxious",
+    "panic": "anxious",
+    "worried": "anxious",
+    "慌张": "anxious",
+    "紧张": "anxious",
+    "焦急": "anxious",
+    "担心": "anxious",
+}
+
+
+def normalize_voice_emotion(raw: str) -> str:
+    key = (raw or "").strip().lower()
+    if not key:
+        return ""
+    return _EMOTION_ALIASES.get(key, key)
+
+
+def extract_voice_utterances(text: str) -> tuple[str, list[tuple[str, str]]]:
+    """Extract `<agy_voice [emotion="..."]>...</agy_voice>` blocks.
+
+    Returns `(remaining_text, [(utterance_text, normalized_emotion), ...])`.
+    """
+    if not text or "<agy_voice" not in text.lower():
+        return text, []
+    voices: list[tuple[str, str]] = []
+
+    def _repl(match: re.Match[str]) -> str:
+        attrs = match.group(1) or ""
+        inner = (match.group(2) or "").strip()
+        emo = ""
+        if attrs:
+            m_emo = _VOICE_EMO_ATTR_RE.search(attrs)
+            if m_emo:
+                emo = normalize_voice_emotion(m_emo.group(1) or m_emo.group(2) or m_emo.group(3) or "")
+        if inner:
+            voices.append((inner, emo))
+        return ""
+
+    cleaned = _VOICE_TAG_RE.sub(_repl, text)
+    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
+    return cleaned, voices
 
 
 def extract_voice_tags(text: str) -> tuple[str, list[str]]:
@@ -32,19 +111,60 @@ def extract_voice_tags(text: str) -> tuple[str, list[str]]:
 
     Returns `(remaining_text, voice_segments)`.
     """
-    if not text or "<agy_voice>" not in text.lower():
-        return text, []
-    voices: list[str] = []
+    cleaned, pairs = extract_voice_utterances(text)
+    return cleaned, [t for t, _ in pairs]
 
-    def _repl(match: re.Match[str]) -> str:
-        inner = (match.group(1) or "").strip()
-        if inner:
-            voices.append(inner)
-        return ""
 
-    cleaned = _VOICE_TAG_RE.sub(_repl, text)
-    cleaned = re.sub(r"\n{3,}", "\n\n", cleaned).strip()
-    return cleaned, voices
+def resolve_emotion_tts_config(
+    cfg: TTSConfig,
+    emotion: str,
+    *,
+    voices_dir: Path | None = None,
+) -> TTSConfig:
+    """Return an effective TTSConfig overriding ref_audio_path/prompt_text/speed_factor for an emotion."""
+    emo = normalize_voice_emotion(emotion)
+    if not emo or emo == "calm" or (cfg.provider or "").strip().lower() != "gpt_sovits":
+        return cfg
+
+    search_dirs: list[Path] = []
+    if voices_dir is not None:
+        search_dirs.append(Path(voices_dir))
+    if (cfg.ref_audio_path or "").strip():
+        ref_parent = Path(cfg.ref_audio_path).parent
+        if ref_parent not in search_dirs:
+            search_dirs.append(ref_parent)
+
+    for vdir in search_dirs:
+        manifest = vdir / "voices.json"
+        if not manifest.is_file():
+            continue
+        try:
+            raw = json.loads(manifest.read_text(encoding="utf-8-sig"))
+        except Exception:
+            continue
+        emotions_map = raw.get("emotions") if isinstance(raw, dict) else None
+        if not isinstance(emotions_map, dict):
+            continue
+        entry = emotions_map.get(emo)
+        if not isinstance(entry, dict):
+            continue
+        fname = str(entry.get("file") or "").strip()
+        if not fname or "/" in fname or "\\" in fname or ".." in fname:
+            continue
+        target = (vdir / fname).resolve()
+        if target.parent != vdir.resolve() or not target.is_file():
+            continue
+        new_prompt = str(entry.get("prompt_text") or cfg.prompt_text).strip()
+        new_lang = str(entry.get("prompt_lang") or cfg.prompt_lang or "zh").strip()
+        new_speed = float(entry.get("speed_factor") or cfg.speed_factor or 1.0)
+        return replace(
+            cfg,
+            ref_audio_path=str(target),
+            prompt_text=new_prompt,
+            prompt_lang=new_lang,
+            speed_factor=new_speed,
+        )
+    return cfg
 
 
 def clean_text_for_tts(text: str) -> str:

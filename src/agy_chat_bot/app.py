@@ -33,7 +33,12 @@ from .collector import ActiveWindowState, DebouncedReplyManager, GroupContextSto
 from .config import BotConfig, ModelProfileConfig, PromptConfig, ScheduledTaskConfig, save_config
 from .extensions import McpManager, SkillsManager
 from .forward_parser import has_pending_forward
-from .tts_service import extract_voice_tags, should_auto_voice_reply, synthesize_speech
+from .tts_service import (
+    extract_voice_utterances,
+    resolve_emotion_tts_config,
+    should_auto_voice_reply,
+    synthesize_speech,
+)
 from .identities import IdentityResolver, ResolvedIdentity
 from .media import (
     _ALLOWED_EXTS,
@@ -2213,7 +2218,8 @@ class BotApplication:
         )
 
         reply_text, bg_tasks = extract_bg_tasks(reply_text)
-        reply_text, explicit_voice_tags = extract_voice_tags(reply_text)
+        reply_text, explicit_voice_pairs = extract_voice_utterances(reply_text)
+        explicit_voice_tags = [t for t, _ in explicit_voice_pairs]
         if not self.channel_guard.is_activated(snapshot.session_key):
             logger.info("[%s] 推理完成后检测到该会话已重置为静默/禁言态，取消后台任务与回复", runner_key)
             return
@@ -2256,9 +2262,12 @@ class BotApplication:
 
         voice_sent_count = 0
         if voice_utterances and hasattr(adapter, "send_voice"):
-            for utt in voice_utterances:
+            voices_dir = Path(self._data_dir) / "tts" / "voices"
+            for idx_u, utt in enumerate(voice_utterances):
+                emo = explicit_voice_pairs[idx_u][1] if (explicit_voice_pairs and idx_u < len(explicit_voice_pairs)) else ""
+                eff_tts_cfg = resolve_emotion_tts_config(self.config.tts, emo, voices_dir=voices_dir)
                 try:
-                    audio_bytes, audio_ext = await synthesize_speech(utt, self.config.tts)
+                    audio_bytes, audio_ext = await synthesize_speech(utt, eff_tts_cfg)
                     await adapter.send_voice(
                         snapshot.trigger_message,
                         audio_bytes,
@@ -2266,7 +2275,14 @@ class BotApplication:
                         quote_trigger=quote_flag,
                     )
                     voice_sent_count += 1
-                    logger.info("[%s] 已发送语音回复 (%s, %d bytes, %d chars)", runner_key, audio_ext, len(audio_bytes), len(utt))
+                    logger.info(
+                        "[%s] 已发送语音回复 (%s, emotion=%s, %d bytes, %d chars)",
+                        runner_key,
+                        audio_ext,
+                        emo or "default",
+                        len(audio_bytes),
+                        len(utt),
+                    )
                 except NotImplementedError:
                     logger.info("[%s] 平台 %s 暂不支持语音发送，自动降级为文本", runner_key, snapshot.platform)
                     break
