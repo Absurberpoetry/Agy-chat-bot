@@ -2394,6 +2394,151 @@
     .sp-pin-dot, .sp-sheen-bar, .splash-brand, .splash-seg-bar, .splash-status, .splash-seg::after { animation: none !important; }
     .sh-hl, .sh-active-hl, .view.active, .msg-wrap, #toast, #appSplash { transition: none !important; animation: none !important; }
   }
+  /* ===== Memory & RAG Frosted Layout Polish ===== */
+  #view-memory .mem-shell {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    overflow: hidden;
+    padding: 16px 24px 20px;
+    gap: 14px;
+    max-width: 1460px;
+    width: 100%;
+    margin: 0 auto;
+  }
+  #view-memory .mem-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    padding: 10px 14px;
+    border-radius: var(--radius);
+    background: var(--glass-2);
+    border: 1px solid var(--glass-2-border);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  #view-memory .mem-stats-chips {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  #view-memory .mem-stat-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 11.5px;
+    font-family: var(--font-mono);
+    color: var(--text-2);
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
+    white-space: nowrap;
+  }
+  #view-memory .mem-stat-chip b {
+    color: var(--text-strong);
+    font-weight: 600;
+  }
+  #view-memory .cfg-card {
+    background: var(--glass-1);
+    border: 1px solid var(--glass-1-border);
+    border-radius: var(--radius);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+  }
+  #view-memory .mem-item-card {
+    border: 1px solid var(--glass-2-border);
+    border-radius: 10px;
+    padding: 11px 14px;
+    background: var(--glass-2);
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    transition: border-color 0.16s ease, background 0.16s ease;
+  }
+  #view-memory .mem-item-card:hover {
+    border-color: var(--input-focus-border);
+  }
+  #view-memory .mem-doc-row {
+    border: 1px solid var(--glass-2-border);
+    border-radius: 10px;
+    padding: 10px 13px;
+    background: var(--glass-2);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    transition: border-color 0.16s ease;
+  }
+  #view-memory .mem-doc-row:hover {
+    border-color: var(--input-focus-border);
+  }
+  #view-memory .mem-toggle-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding: 9px 12px;
+    border-radius: 9px;
+    background: var(--input-bg);
+    border: 1px solid var(--input-border);
+    font-size: 13px;
+    color: var(--text);
+  }
+  #view-memory .mem-toggle-row .mem-toggle-sub {
+    display: block;
+    font-size: 11.5px;
+    color: var(--text-3);
+    margin-top: 2px;
+  }
+  #view-memory .mem-section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding-bottom: 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  #view-memory .mem-empty {
+    margin: auto;
+    padding: 36px 20px;
+    text-align: center;
+    color: var(--text-3);
+    font-size: 12.5px;
+    line-height: 1.7;
+    max-width: 380px;
+  }
+  #view-memory .mem-action-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 12px 16px;
+    border-radius: var(--radius);
+    background: var(--glass-2);
+    border: 1px solid var(--glass-2-border);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  #view-memory .kb-drawer {
+    padding: 12px 14px;
+    border-radius: 10px;
+    background: var(--input-bg);
+    border: 1px solid var(--glass-2-border);
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  @media (max-width: 1024px) {
+    #view-memory .mem-shell { padding: 12px; }
+    #view-memory .mem-grid-2 { grid-template-columns: 1fr !important; }
+  }
 </style>
 </head>
 <body>
@@ -4484,29 +4629,31 @@
 
   <!-- ================= LONG-TERM MEMORY & HYBRID RAG VIEW ================= -->
   <section id="view-memory" class="view">
-    <div style="display:flex;flex-direction:column;height:100%;overflow:hidden;padding:16px 20px;gap:12px;">
+    <div class="mem-shell">
       <!-- Top Summary & Sub-Tabs Bar -->
-      <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;border-bottom:1px solid var(--border);padding-bottom:10px;">
-        <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div class="mem-topbar">
+        <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
           <div class="tri-group" id="memSubTabs">
             <button type="button" class="tri-btn active" data-mtab="memories" onclick="switchMemorySubTab('memories', this)">长期记忆库</button>
             <button type="button" class="tri-btn" data-mtab="rag" onclick="switchMemorySubTab('rag', this)">RAG 知识库 &amp; 召回测试</button>
             <button type="button" class="tri-btn" data-mtab="config" onclick="switchMemorySubTab('config', this)">提炼与 Embedding 配置</button>
           </div>
-          <span id="memStatsPill" class="mono" style="font-size:12px;color:var(--text-3);">加载中...</span>
+          <div id="memStatsPill" class="mem-stats-chips">
+            <span class="mem-stat-chip">加载中...</span>
+          </div>
         </div>
         <div style="display:flex;align-items:center;gap:8px;">
-          <button type="button" class="sm" onclick="loadMemoryOverview(true)">刷新</button>
+          <button type="button" class="sm" onclick="loadMemoryOverview(true)">🔄 刷新</button>
         </div>
       </div>
 
       <!-- Sub-Tab 1: Long-Term Memories -->
       <div id="memPane-memories" style="display:flex;flex-direction:column;gap:12px;flex:1;min-height:0;overflow:hidden;">
-        <div style="display:grid;grid-template-columns:minmax(320px,380px) 1fr;gap:14px;flex:1;min-height:0;">
+        <div class="mem-grid-2" style="display:grid;grid-template-columns:minmax(340px,400px) 1fr;gap:16px;flex:1;min-height:0;">
           <!-- Left: Add / Edit Memory Form -->
-          <div class="cfg-card" style="padding:14px 16px;overflow-y:auto;display:flex;flex-direction:column;gap:10px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <strong id="memFormTitle" style="font-size:13.5px;color:var(--text-strong);">新增长期记忆</strong>
+          <div class="cfg-card" style="padding:16px 18px;overflow-y:auto;display:flex;flex-direction:column;gap:12px;">
+            <div class="mem-section-head">
+              <strong id="memFormTitle" style="font-size:14px;color:var(--text-strong);">新增长期记忆</strong>
               <button type="button" class="sm" onclick="resetMemoryForm()">清空表单</button>
             </div>
             <input type="hidden" id="mem_edit_id" value="">
@@ -4554,127 +4701,162 @@
               <span>记忆正文（一句话概括事实或偏好）</span>
               <textarea id="mem_content" rows="4" placeholder="例如：用户更喜欢简短直白的回复，平时主要用 Python 和 Windows 服务器部署项目。"></textarea>
             </div>
-            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:4px;">
+            <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:2px;">
               <button type="button" class="primary sm" id="btnSaveMemoryItem" onclick="saveMemoryItem()">保存记忆</button>
             </div>
-            <div style="font-size:11.5px;color:var(--text-3);line-height:1.6;border-top:1px solid var(--border);padding-top:10px;">
-              <div><strong>三种写入通道同时生效：</strong></div>
-              <div>1. <strong>AI 主动写入</strong>：内置 <code class="mono">memory_rag</code> MCP，聊到偏好/要求“记住”时 AI 直接写入；</div>
-              <div>2. <strong>压缩自动提炼</strong>：对话超出上下文窗口归档时，后台自动用轻量模型提炼要点入库；</div>
+            <div style="font-size:11.5px;color:var(--text-3);line-height:1.65;border-top:1px solid var(--border);padding-top:10px;margin-top:auto;">
+              <div style="color:var(--text-2);margin-bottom:4px;"><strong>三种写入通道同时生效：</strong></div>
+              <div>1. <strong>AI 主动写入</strong>：内置 <code class="mono">memory_rag</code> MCP，聊到偏好/要求“记住”时直接写入；</div>
+              <div>2. <strong>压缩自动提炼</strong>：对话超出窗口归档时，后台自动用轻量模型提炼要点入库；</div>
               <div>3. <strong>手动维护</strong>：在此页面随时新增、修正或删除任意记忆。</div>
             </div>
           </div>
 
           <!-- Right: Memory List -->
-          <div class="cfg-card" style="padding:12px 14px;display:flex;flex-direction:column;min-height:0;overflow:hidden;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-bottom:10px;border-bottom:1px solid var(--border);">
+          <div class="cfg-card" style="padding:14px 16px;display:flex;flex-direction:column;min-height:0;overflow:hidden;">
+            <div class="mem-section-head" style="padding-bottom:12px;">
               <div class="tri-group" id="memScopeFilter">
                 <button type="button" class="tri-btn active" data-scope="" onclick="setMemoryScopeFilter('', this)">全部</button>
                 <button type="button" class="tri-btn" data-scope="user" onclick="setMemoryScopeFilter('user', this)">用户</button>
                 <button type="button" class="tri-btn" data-scope="group" onclick="setMemoryScopeFilter('group', this)">群聊</button>
                 <button type="button" class="tri-btn" data-scope="global" onclick="setMemoryScopeFilter('global', this)">全局</button>
               </div>
-              <input id="memListSearch" placeholder="过滤记忆正文 / 关键词 / ID..." oninput="renderMemoryList()" style="max-width:240px;padding:5px 10px;font-size:12px;">
+              <input id="memListSearch" placeholder="过滤记忆正文 / 关键词 / ID..." oninput="renderMemoryList()" style="width:240px;max-width:100%;padding:6px 11px;font-size:12px;">
             </div>
-            <div id="memItemsList" style="flex:1;overflow-y:auto;padding-top:10px;display:flex;flex-direction:column;gap:8px;"></div>
+            <div id="memItemsList" style="flex:1;overflow-y:auto;padding-top:12px;padding-right:4px;display:flex;flex-direction:column;gap:9px;"></div>
           </div>
         </div>
       </div>
 
       <!-- Sub-Tab 2: RAG Knowledge Base & Recall Lab -->
       <div id="memPane-rag" style="display:none;flex-direction:column;gap:12px;flex:1;min-height:0;overflow:hidden;">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;flex:1;min-height:0;">
-          <!-- Left: Import Document & Document List -->
-          <div class="cfg-card" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow-y:auto;">
-            <div style="display:flex;align-items:center;justify-content:space-between;">
-              <strong style="font-size:13.5px;color:var(--text-strong);">导入 RAG 知识库文档</strong>
-              <label class="sm" style="cursor:pointer;padding:4px 10px;border:1px solid var(--border);border-radius:6px;font-size:12px;color:var(--text-2);">
-                选择本地文件 (.md/.txt/.json)
-                <input type="file" id="kbFileInput" accept=".md,.txt,.json,.csv,.log" style="display:none;" onchange="handleKbFileSelect(event)">
-              </label>
-            </div>
-            <div class="grid-2">
-              <div class="inline-field">
-                <span>文档标题</span>
-                <input id="kb_doc_title" placeholder="例如：项目常见问题 FAQ">
+        <div class="mem-grid-2" style="display:grid;grid-template-columns:1.12fr 0.88fr;gap:16px;flex:1;min-height:0;">
+          <!-- Left: Document Library + Collapsible Import Drawer -->
+          <div class="cfg-card" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden;">
+            <div class="mem-section-head">
+              <div style="display:flex;align-items:center;gap:8px;">
+                <strong style="font-size:14px;color:var(--text-strong);">RAG 知识库文档</strong>
+                <span id="kbDocsCountBadge" class="mem-stat-chip">0 篇</span>
               </div>
-              <div class="inline-field">
-                <span>标签（可选）</span>
-                <input id="kb_doc_tags" placeholder="例如：文档 教程 群规">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <input id="kbDocsSearch" placeholder="搜索文档标题 / 标签..." oninput="renderKnowledgeDocsList()" style="width:200px;padding:5px 10px;font-size:12px;">
+                <button type="button" class="primary sm" id="btnToggleKbImport" onclick="toggleKbImportDrawer()">＋ 导入文档</button>
               </div>
-            </div>
-            <div class="inline-field">
-              <span>限定作用域 session_key（留空 = 全局所有对话均可检索）</span>
-              <input id="kb_doc_scope" class="mono" placeholder="留空表示全局共享知识库">
-            </div>
-            <div class="inline-field">
-              <span>文档正文（将按配置的 Chunk 大小自动分段切片并建立混合索引）</span>
-              <textarea id="kb_doc_content" rows="5" placeholder="在此粘贴 Markdown / 纯文本知识资料，或点击右上角上传本地文本文件..."></textarea>
-            </div>
-            <div style="display:flex;justify-content:flex-end;">
-              <button type="button" class="primary sm" id="btnImportKbDoc" onclick="importKnowledgeDoc()">切片并入库</button>
             </div>
 
-            <div style="border-top:1px solid var(--border);padding-top:10px;">
-              <div style="font-size:12.5px;font-weight:600;color:var(--text-strong);margin-bottom:8px;">已入库文档列表</div>
-              <div id="kbDocsList" style="display:flex;flex-direction:column;gap:8px;"></div>
+            <!-- Collapsible Import Drawer -->
+            <div id="kbImportDrawer" class="kb-drawer" style="display:none;">
+              <div style="display:flex;align-items:center;justify-content:space-between;">
+                <strong style="font-size:12.5px;color:var(--text-strong);">导入新文档（自动切片并建混合索引）</strong>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <label class="sm" style="cursor:pointer;padding:4px 10px;border:1px solid var(--surface-btn-border);border-radius:7px;font-size:12px;color:var(--text-2);background:var(--surface-btn);">
+                    选择本地文件 (.md/.txt/.json)
+                    <input type="file" id="kbFileInput" accept=".md,.txt,.json,.csv,.log" style="display:none;" onchange="handleKbFileSelect(event)">
+                  </label>
+                  <button type="button" class="sm" onclick="toggleKbImportDrawer(false)">收起</button>
+                </div>
+              </div>
+              <div class="grid-2">
+                <div class="inline-field">
+                  <span>文档标题</span>
+                  <input id="kb_doc_title" placeholder="例如：项目常见问题 FAQ">
+                </div>
+                <div class="inline-field">
+                  <span>标签（可选）</span>
+                  <input id="kb_doc_tags" placeholder="例如：文档 教程 群规">
+                </div>
+              </div>
+              <div class="inline-field">
+                <span>限定作用域 session_key（留空 = 全局所有对话均可检索）</span>
+                <input id="kb_doc_scope" class="mono" placeholder="留空表示全局共享知识库">
+              </div>
+              <div class="inline-field">
+                <span>文档正文</span>
+                <textarea id="kb_doc_content" rows="4" placeholder="在此粘贴 Markdown / 纯文本知识资料，或点击右上角上传本地文本文件..."></textarea>
+              </div>
+              <div style="display:flex;justify-content:flex-end;">
+                <button type="button" class="primary sm" id="btnImportKbDoc" onclick="importKnowledgeDoc()">切片并入库</button>
+              </div>
             </div>
-            <div id="kbChunksPreview" style="display:none;border-top:1px solid var(--border);padding-top:10px;"></div>
+
+            <div id="kbChunksPreview" style="display:none;padding:10px 12px;border-radius:10px;background:var(--input-bg);border:1px solid var(--glass-2-border);"></div>
+            <div id="kbDocsList" style="flex:1;overflow-y:auto;padding-right:4px;display:flex;flex-direction:column;gap:8px;"></div>
           </div>
 
           <!-- Right: Interactive Hybrid RAG Recall Lab -->
-          <div class="cfg-card" style="padding:14px 16px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:hidden;">
-            <strong style="font-size:13.5px;color:var(--text-strong);">混合检索召回实验室 (BM25 + Vector RRF)</strong>
-            <div style="font-size:12px;color:var(--text-3);">输入一句话模拟真实聊天提问，查看长期记忆与知识库切片的实时命中得分（BM25 词法分 / Vector 向量相似度 / RRF 综合分）。</div>
+          <div class="cfg-card" style="padding:14px 16px;display:flex;flex-direction:column;gap:12px;min-height:0;overflow:hidden;">
+            <div class="mem-section-head">
+              <div>
+                <strong style="font-size:14px;color:var(--text-strong);">混合检索召回实验室</strong>
+                <div style="font-size:11.5px;color:var(--text-3);margin-top:2px;">BM25 词法 + Vector 语义 RRF + Reranker 二次精排实时验证</div>
+              </div>
+            </div>
             <div style="display:flex;gap:8px;">
-              <input id="ragTestQuery" placeholder="例如：用户喜欢什么样的回复风格？" onkeydown="if(event.key==='Enter') runMemorySearchTest()" style="flex:1;">
+              <input id="ragTestQuery" placeholder="输入一句模拟群聊提问，如：小丑牌男爵怎么触发？" onkeydown="if(event.key==='Enter') runMemorySearchTest()" style="flex:1;">
               <button type="button" class="primary sm" id="btnRunRagTest" onclick="runMemorySearchTest()">测试召回</button>
             </div>
             <div class="grid-2">
               <input id="ragTestSession" class="mono" placeholder="可选 session_key（留空搜全部）" style="font-size:12px;">
               <input id="ragTestUser" class="mono" placeholder="可选 user_id（留空搜全部）" style="font-size:12px;">
             </div>
-            <div id="ragTestMeta" class="mono" style="font-size:11.5px;color:var(--text-3);">尚未执行召回测试</div>
-            <div id="ragTestResults" style="flex:1;overflow-y:auto;display:flex;flex-direction:column;gap:8px;"></div>
+            <div id="ragTestMeta" class="mono" style="font-size:11.5px;color:var(--text-3);padding:6px 10px;border-radius:8px;background:var(--input-bg);border:1px solid var(--input-border);">尚未执行召回测试</div>
+            <div id="ragTestResults" style="flex:1;overflow-y:auto;padding-right:4px;display:flex;flex-direction:column;gap:8px;">
+              <div class="mem-empty">
+                <div style="font-size:13px;color:var(--text-2);font-weight:600;margin-bottom:6px;">输入问题立即检验知识库与记忆召回效果</div>
+                <div>支持查看每条命中的 BM25 词法分、向量相似度、RRF 融合分与精排得分。</div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
 
       <!-- Sub-Tab 3: Memory & Embedding Config -->
-      <div id="memPane-config" style="display:none;flex-direction:column;gap:12px;flex:1;min-height:0;overflow-y:auto;">
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:14px;">
+      <div id="memPane-config" style="display:none;flex-direction:column;gap:14px;flex:1;min-height:0;overflow-y:auto;padding-right:4px;">
+        <div class="mem-grid-2" style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:16px;align-items:start;">
           <!-- Left: Memory Strategy -->
-          <div class="cfg-card" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
-            <strong style="font-size:13.5px;color:var(--text-strong);">长期记忆与自动提炼策略</strong>
-            <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;">
-              <span>启用长期记忆与 RAG 引擎（同时挂载内置 <code class="mono">memory_rag</code> MCP）</span>
-              <input type="checkbox" id="mcfg_enabled" class="sw">
-            </label>
-            <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;">
-              <span>每次对话自动按需召回记忆与知识库片段注入提示词</span>
-              <input type="checkbox" id="mcfg_inject" class="sw">
-            </label>
-            <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;">
-              <span>上下文压缩归档时后台自动调用轻量模型提炼长期记忆</span>
-              <input type="checkbox" id="mcfg_auto_extract" class="sw">
-            </label>
-            <div class="grid-2">
+          <div class="cfg-card" style="padding:18px 20px;display:flex;flex-direction:column;gap:13px;">
+            <div class="mem-section-head">
+              <strong style="font-size:14px;color:var(--text-strong);">长期记忆与自动提炼策略</strong>
+            </div>
+            <div class="mem-toggle-row">
+              <div>
+                <span>启用长期记忆与 RAG 引擎</span>
+                <span class="mem-toggle-sub">同时自动挂载内置 <code class="mono">memory_rag</code> MCP 供 AI 主动读写</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="mcfg_enabled"><span class="track"></span><span class="thumb"></span></label>
+            </div>
+            <div class="mem-toggle-row">
+              <div>
+                <span>对话自动按需召回并注入提示词</span>
+                <span class="mem-toggle-sub">每轮触发时自动检索高相关记忆与知识库切片</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="mcfg_inject"><span class="track"></span><span class="thumb"></span></label>
+            </div>
+            <div class="mem-toggle-row">
+              <div>
+                <span>上下文压缩归档时后台自动提炼记忆</span>
+                <span class="mem-toggle-sub">使用轻量模型从归档对话中抽取长期事实与偏好</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="mcfg_auto_extract"><span class="track"></span><span class="thumb"></span></label>
+            </div>
+
+            <div class="grid-2" style="margin-top:2px;">
               <div class="inline-field">
-                <span>自动提炼专用模型（留空=跟随默认模型）</span>
+                <span>自动提炼专用模型（留空=默认）</span>
                 <input id="mcfg_extract_model" class="mono" placeholder="例如 gemini-3.8-flash-low">
               </div>
               <div class="inline-field">
-                <span>压缩归档触发提炼最少消息数</span>
+                <span>触发提炼最少消息数</span>
                 <input type="number" id="mcfg_extract_min" min="1" max="100" value="4">
               </div>
             </div>
             <div class="grid-2">
               <div class="inline-field">
-                <span>每次最多注入长期记忆条数 (Top-K)</span>
+                <span>每次注入长期记忆 Top-K</span>
                 <input type="number" id="mcfg_mem_topk" min="0" max="30" value="6">
               </div>
               <div class="inline-field">
-                <span>每次最多注入 RAG 切片条数 (Top-K)</span>
+                <span>每次注入 RAG 切片 Top-K</span>
                 <input type="number" id="mcfg_kb_topk" min="0" max="20" value="4">
               </div>
             </div>
@@ -4694,10 +4876,10 @@
             </div>
           </div>
 
-          <!-- Right: Optional Embedding Vector Config -->
-          <div class="cfg-card" style="padding:16px;display:flex;flex-direction:column;gap:12px;">
-            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <strong style="font-size:13.5px;color:var(--text-strong);">Embedding 语义向量 &amp; Rerank 精排配置</strong>
+          <!-- Right: Optional Embedding Vector & Rerank Config -->
+          <div class="cfg-card" style="padding:18px 20px;display:flex;flex-direction:column;gap:13px;">
+            <div class="mem-section-head">
+              <strong style="font-size:14px;color:var(--text-strong);">Embedding 语义向量 &amp; Rerank 精排</strong>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
                 <button type="button" class="sm" onclick="applyEmbeddingPreset('local_rag')">本机 RAG (8620)</button>
                 <button type="button" class="sm" onclick="applyEmbeddingPreset('ollama')">Ollama</button>
@@ -4705,85 +4887,93 @@
                 <button type="button" class="sm" onclick="applyEmbeddingPreset('gemini')">Gemini</button>
               </div>
             </div>
-            <div style="font-size:12px;color:var(--text-3);line-height:1.5;">
-              不开启时默认使用<strong>零依赖本地中文分词 BM25 检索</strong>（免费开箱即用）；开启后自动升级为 <strong>BM25 + 语义向量 RRF 混合检索</strong>（能理解同义词与模糊语义）。
+            <div class="mem-toggle-row">
+              <div>
+                <span>启用 Embedding 语义向量检索</span>
+                <span class="mem-toggle-sub">关闭时使用零依赖中文 BM25；开启后升级为 BM25 + 语义向量 RRF 混合检索</span>
+              </div>
+              <label class="switch"><input type="checkbox" id="mcfg_emb_enabled"><span class="track"></span><span class="thumb"></span></label>
             </div>
-            <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;">
-              <span>启用 Embedding 语义向量检索</span>
-              <input type="checkbox" id="mcfg_emb_enabled" class="sw">
-            </label>
             <div class="grid-2">
               <div class="inline-field">
                 <span>Embedding 协议类型</span>
                 <select id="mcfg_emb_provider">
-                  <option value="openai_compatible">OpenAI 兼容 (Ollama/硅基流动/vLLM)</option>
+                  <option value="openai_compatible">OpenAI 兼容 (本机/Ollama/硅基流动)</option>
                   <option value="gemini">Google Gemini 原生 (embedContent)</option>
                 </select>
               </div>
               <div class="inline-field">
                 <span>向量模型名称</span>
-                <input id="mcfg_emb_model" class="mono" placeholder="例如 bge-m3 / BAAI/bge-m3">
+                <input id="mcfg_emb_model" class="mono" placeholder="例如 BAAI/bge-m3">
               </div>
             </div>
-            <div class="inline-field">
-              <span>API Base 地址</span>
-              <input id="mcfg_emb_base" class="mono" placeholder="例如 http://127.0.0.1:11434/v1 或 https://api.siliconflow.cn/v1">
+            <div class="grid-2">
+              <div class="inline-field">
+                <span>API Base 地址</span>
+                <input id="mcfg_emb_base" class="mono" placeholder="http://127.0.0.1:8620/v1">
+              </div>
+              <div class="inline-field">
+                <span>API Key（本机服务可留空）</span>
+                <input type="password" id="mcfg_emb_key" class="mono" placeholder="sk-... 或留空">
+              </div>
             </div>
-            <div class="inline-field">
-              <span>API Key（本地 Ollama 可留空）</span>
-              <input type="password" id="mcfg_emb_key" class="mono" placeholder="sk-... 或留空">
+            <div class="mem-toggle-row" style="padding:7px 12px;">
+              <span style="font-size:12.5px;">请求 Embedding 时跟随全局 Agy 代理（本机 8620 / Ollama 请关闭）</span>
+              <label class="switch"><input type="checkbox" id="mcfg_emb_proxy"><span class="track"></span><span class="thumb"></span></label>
             </div>
-            <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;">
-              <span>请求 Embedding 时跟随全局 Agy 代理（本机服务/Ollama 请关闭）</span>
-              <input type="checkbox" id="mcfg_emb_proxy" class="sw">
-            </label>
 
-            <div style="border-top:1px solid var(--border);padding-top:12px;margin-top:2px;display:flex;flex-direction:column;gap:10px;">
-              <div style="display:flex;align-items:center;justify-content:space-between;">
-                <strong style="font-size:13px;color:var(--text-strong);">Reranker 二次精排模型（Cross-Encoder）</strong>
+            <div style="border-top:1px solid var(--border);padding-top:13px;display:flex;flex-direction:column;gap:11px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+                <strong style="font-size:13.5px;color:var(--text-strong);">Reranker 二次精排模型 (Cross-Encoder)</strong>
                 <div style="display:flex;gap:6px;">
                   <button type="button" class="sm" onclick="applyRerankPreset('local_rag')">本机精排 (8620)</button>
                   <button type="button" class="sm" onclick="applyRerankPreset('siliconflow')">硅基流动</button>
                 </div>
               </div>
-              <label style="display:flex;align-items:center;justify-content:space-between;font-size:13px;">
-                <span>启用 Reranker 精排（粗召回 3× 候选后再交叉精排精选）</span>
-                <input type="checkbox" id="mcfg_rerank_enabled" class="sw">
-              </label>
+              <div class="mem-toggle-row">
+                <div>
+                  <span>启用 Reranker 二次精排</span>
+                  <span class="mem-toggle-sub">粗召回 N 倍候选片段后由 Cross-Encoder 交叉重排精选</span>
+                </div>
+                <label class="switch"><input type="checkbox" id="mcfg_rerank_enabled"><span class="track"></span><span class="thumb"></span></label>
+              </div>
               <div class="grid-2">
                 <div class="inline-field">
                   <span>精排模型名称</span>
-                  <input id="mcfg_rerank_model" class="mono" placeholder="例如 BAAI/bge-reranker-v2-m3-int8">
+                  <input id="mcfg_rerank_model" class="mono" placeholder="BAAI/bge-reranker-v2-m3-int8">
                 </div>
                 <div class="inline-field">
                   <span>粗召回候选倍数 (1~10)</span>
                   <input type="number" id="mcfg_rerank_mult" min="1" max="10" value="3">
                 </div>
               </div>
-              <div class="inline-field">
-                <span>Rerank API Base 地址（兼容 /v1/rerank）</span>
-                <input id="mcfg_rerank_base" class="mono" placeholder="例如 http://127.0.0.1:8620/v1">
-              </div>
               <div class="grid-2">
                 <div class="inline-field">
-                  <span>Rerank API Key（本机服务可留空）</span>
+                  <span>Rerank API Base 地址</span>
+                  <input id="mcfg_rerank_base" class="mono" placeholder="http://127.0.0.1:8620/v1">
+                </div>
+                <div class="inline-field">
+                  <span>Rerank API Key（本机可留空）</span>
                   <input type="password" id="mcfg_rerank_key" class="mono" placeholder="留空或 sk-...">
                 </div>
-                <label style="display:flex;align-items:center;justify-content:space-between;font-size:12.5px;padding-top:18px;">
-                  <span>跟随 Agy 代理</span>
-                  <input type="checkbox" id="mcfg_rerank_proxy" class="sw">
-                </label>
+              </div>
+              <div class="mem-toggle-row" style="padding:7px 12px;">
+                <span style="font-size:12.5px;">请求 Rerank 时跟随全局 Agy 代理（本机 8620 请关闭）</span>
+                <label class="switch"><input type="checkbox" id="mcfg_rerank_proxy"><span class="track"></span><span class="thumb"></span></label>
               </div>
             </div>
-
-            <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:4px;">
-              <button type="button" class="sm" id="btnTestEmbedding" onclick="testMemoryEmbedding()">测试 Embedding</button>
-              <button type="button" class="sm" id="btnTestRerank" onclick="testMemoryRerank()">测试精排</button>
-              <button type="button" class="sm" id="btnReindexEmbedding" onclick="reindexMemoryEmbeddings()">重建全部向量索引</button>
-              <button type="button" class="primary sm" id="btnSaveMemCfg" onclick="saveMemoryConfig()" style="margin-left:auto;">保存并热重载</button>
-            </div>
-            <div id="mcfgEmbStatus" class="mono" style="font-size:11.5px;color:var(--text-3);"></div>
           </div>
+        </div>
+
+        <!-- Unified Bottom Action Bar -->
+        <div class="mem-action-bar">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <button type="button" class="sm" id="btnTestEmbedding" onclick="testMemoryEmbedding()">测试 Embedding</button>
+            <button type="button" class="sm" id="btnTestRerank" onclick="testMemoryRerank()">测试精排</button>
+            <button type="button" class="sm" id="btnReindexEmbedding" onclick="reindexMemoryEmbeddings()">重建全部向量索引</button>
+            <span id="mcfgEmbStatus" class="mono" style="font-size:11.5px;color:var(--text-3);margin-left:4px;"></span>
+          </div>
+          <button type="button" class="primary sm" id="btnSaveMemCfg" onclick="saveMemoryConfig()">保存并热重载</button>
         </div>
       </div>
     </div>
@@ -13390,12 +13580,17 @@ async function loadMemoryOverview(showToast = false) {
     };
     const st = memoryOverviewCache.stats;
     const cfg = memoryOverviewCache.config;
-    const modeParts = [cfg.embedding_enabled ? `向量(${cfg.embedding_model || '未填'})` : '本地BM25'];
-    if (cfg.rerank_enabled) modeParts.push(`精排(${cfg.rerank_model || 'ONNX'})`);
-    const modeTag = modeParts.join(' + ');
     const pill = document.getElementById('memStatsPill');
     if (pill) {
-      pill.textContent = `记忆 ${st.memories_total || 0} 条 (向量 ${st.memories_embedded || 0}) · 知识库 ${st.documents_total || 0} 篇 / ${st.chunks_total || 0} 切片 · 模式: ${modeTag}`;
+      const chips = [
+        `<span class="mem-stat-chip">记忆 <b>${st.memories_total || 0}</b> (向量 ${st.memories_embedded || 0})</span>`,
+        `<span class="mem-stat-chip">知识库 <b>${st.documents_total || 0}</b> 篇 · <b>${st.chunks_total || 0}</b> 切片</span>`,
+        `<span class="mem-stat-chip">${cfg.embedding_enabled ? '向量: <b>' + esc(cfg.embedding_model || '未填') + '</b>' : '模式: <b>本地 BM25</b>'}</span>`,
+      ];
+      if (cfg.rerank_enabled) {
+        chips.push(`<span class="mem-stat-chip">精排: <b>${esc(cfg.rerank_model || 'ONNX')}</b></span>`);
+      }
+      pill.innerHTML = chips.join('');
     }
     fillMemoryConfigForm(cfg);
     renderMemoryList();
@@ -13426,7 +13621,7 @@ function renderMemoryList() {
     const stars = '★'.repeat(Math.max(1, Math.min(5, Number(m.importance || 3))));
     const vecTag = m.has_embedding ? '<span class="sum-pill" style="color:var(--ok);">向量已建</span>' : '';
     return `
-      <div style="border:1px solid var(--border);border-radius:8px;padding:10px 12px;background:var(--surface-2);display:flex;flex-direction:column;gap:6px;">
+      <div class="mem-item-card">
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;font-size:11.5px;">
             <span class="sum-pill strong">${esc(scopeMap[m.scope] || m.scope)}${m.scope_id ? ': ' + esc(m.scope_id) : ''}</span>
@@ -13539,19 +13734,41 @@ async function importKnowledgeDoc() {
   }
 }
 
+function toggleKbImportDrawer(forceOpen) {
+  const el = document.getElementById('kbImportDrawer');
+  const btn = document.getElementById('btnToggleKbImport');
+  if (!el) return;
+  const show = forceOpen !== undefined ? !!forceOpen : (el.style.display === 'none');
+  el.style.display = show ? 'flex' : 'none';
+  if (btn) btn.textContent = show ? '收起导入' : '＋ 导入文档';
+}
+
 function renderKnowledgeDocsList() {
   const box = document.getElementById('kbDocsList');
   if (!box) return;
-  const docs = memoryOverviewCache.documents || [];
+  const allDocs = memoryOverviewCache.documents || [];
+  const q = (document.getElementById('kbDocsSearch')?.value || '').trim().toLowerCase();
+  const docs = q
+    ? allDocs.filter(d => `${d.title || ''} ${d.tags || ''} ${d.scope_id || ''}`.toLowerCase().includes(q))
+    : allDocs;
+  const badge = document.getElementById('kbDocsCountBadge');
+  if (badge) {
+    badge.textContent = q ? `${docs.length} / ${allDocs.length} 篇` : `${allDocs.length} 篇`;
+  }
+  if (!allDocs.length) {
+    toggleKbImportDrawer(true);
+    box.innerHTML = `<div class="mem-empty">暂无 RAG 知识库文档，可在上方导入 .md / .txt 资料</div>`;
+    return;
+  }
   if (!docs.length) {
-    box.innerHTML = `<div style="padding:18px;text-align:center;color:var(--text-3);font-size:12.5px;">暂无 RAG 知识库文档，可在上方导入 .md / .txt 资料</div>`;
+    box.innerHTML = `<div class="mem-empty">未找到匹配「${esc(q)}」的知识库文档</div>`;
     return;
   }
   box.innerHTML = docs.map(d => `
-    <div style="border:1px solid var(--border);border-radius:8px;padding:9px 11px;background:var(--surface-2);display:flex;align-items:center;justify-content:space-between;gap:8px;">
+    <div class="mem-doc-row">
       <div style="min-width:0;">
-        <div style="font-size:13px;font-weight:600;color:var(--text-strong);">${esc(d.title)}</div>
-        <div class="mono" style="font-size:11px;color:var(--text-3);margin-top:2px;">
+        <div style="font-size:13px;font-weight:600;color:var(--text-strong);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(d.title)}</div>
+        <div class="mono" style="font-size:11px;color:var(--text-3);margin-top:3px;">
           ${d.chunk_count} 切片 (向量 ${d.embedded_chunks}/${d.chunk_count}) · ${d.char_count} 字${d.scope_id ? ' · 作用域 ' + esc(d.scope_id) : ' · 全局'}${d.tags ? ' · ' + esc(d.tags) : ''}
         </div>
       </div>
