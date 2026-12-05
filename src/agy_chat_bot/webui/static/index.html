@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Agy Chat Bot</title>
-<script>try{var _t=localStorage.getItem('agy_wb_theme');if(_t==='light'||_t==='dark')document.documentElement.setAttribute('data-theme',_t);}catch(e){}</script>
+<script>try{var _p=localStorage.getItem('agy_wb_theme_policy');if(!_p){var _old=localStorage.getItem('agy_wb_theme');_p=(_old==='light'||_old==='dark')?_old:'system';}var _res=_p==='system'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'):_p==='time'?((new Date().getHours()>=7&&new Date().getHours()<19)?'light':'dark'):(_p==='light'?'light':'dark');document.documentElement.setAttribute('data-theme',_res);}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.loli.net">
 <link rel="stylesheet" href="https://fonts.loli.net/css2?family=Google+Sans:wght@400;500;600;700&family=Google+Sans+Code:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap">
 <style>
@@ -2641,16 +2641,22 @@
     padding: 6px 11px;
   }
 
-  /* 2. Global Settings (#view-settings): crisp outer sheet border preserved, zero small inner rounded boxes */
+  /* 2. Global Settings (#view-settings): floating rounded frosted toolbar matching the sheet below */
   .settings-bar {
-    background: var(--bg);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+    background: var(--glass-1);
+    backdrop-filter: blur(22px) saturate(140%);
+    -webkit-backdrop-filter: blur(22px) saturate(140%);
+    border: 1px solid var(--glass-1-border);
+    border-radius: 14px;
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+    padding: 8px 14px;
+  }
+  [data-theme="light"] .settings-bar {
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(24px) saturate(145%);
+    -webkit-backdrop-filter: blur(24px) saturate(145%);
     border: none;
-    border-bottom: 1px solid var(--border);
-    border-radius: 0;
-    box-shadow: none;
-    padding: 8px 4px 10px;
+    box-shadow: 0 10px 30px rgba(15, 23, 42, 0.055), 0 1px 4px rgba(15, 23, 42, 0.03), inset 0 1px 0 rgba(255, 255, 255, 0.96);
   }
   /* Day-mode ONLY: Organic Flowing Color-Wheel Frosted Glass
      - Color area breathes (scale), gradient direction & position drift (translate + rotate)
@@ -3119,18 +3125,21 @@
     border-radius: 8px;
   }
 
-  /* 6. Shared buttons in Day mode: remove frosted blur & heavy outlines for a cleaner studio look */
-  [data-theme="light"] button:not(.primary):not(.danger) {
+  /* 6. Shared buttons in Day mode: zero-specificity :where() so semantic buttons (.primary/.danger/.cal-cell/.tri-btn/etc.) are NEVER clobbered */
+  [data-theme="light"] :where(button):where(:not(.primary):not(.danger):not(.ghost):not(.top-tab):not(.top-act):not(.cfg-tab):not(.term-pill):not(.cal-cell):not(.cal-month-btn):not(.tri-btn):not(.usage-sess-pill):not(.cli-key-btn):not(.mi-dropdown-btn)) {
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
+    background: #FFFFFF;
+    color: var(--text);
+    border-color: rgba(15, 23, 42, 0.08);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.06), 0 1px 2px rgba(15, 23, 42, 0.035);
   }
-  [data-theme="light"] button:not(.primary):not(.danger):not(.ghost) {
-    background: transparent;
-    border-color: var(--border);
-  }
-  [data-theme="light"] button:not(.primary):not(.danger):not(.ghost):hover:not(:disabled) {
-    background: rgba(15, 23, 42, 0.045);
-    border-color: var(--input-focus-border);
+  [data-theme="light"] :where(button):where(:not(.primary):not(.danger):not(.ghost):not(.top-tab):not(.top-act):not(.cfg-tab):not(.term-pill):not(.cal-cell):not(.cal-month-btn):not(.tri-btn):not(.usage-sess-pill):not(.cli-key-btn):not(.mi-dropdown-btn)):hover:not(:disabled) {
+    background: #FFFFFF;
+    color: var(--text-strong);
+    border-color: rgba(15, 23, 42, 0.14);
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.095), 0 2px 4px rgba(15, 23, 42, 0.045);
+    transform: translateY(-1px);
   }
   /* ===== Atmospheric Sky-Shift Day/Night Crossfade + Edge-Contraction Aurora Morph + Day Soft Shadows ===== */
   #auroraMorphCanvas {
@@ -3168,21 +3177,17 @@
   }
   html.theme-shifting body,
   html.theme-shifting .topbar,
+  html.theme-shifting .settings-bar,
   html.theme-shifting .cfg-sheet,
   html.theme-shifting .studio-left,
   html.theme-shifting .studio-right,
   html.theme-shifting #view-memory .cfg-card,
   html.theme-shifting .cli-left,
-  html.theme-shifting .cli-right,
-  html.theme-shifting .model-inspector,
-  html.theme-shifting .side-inspector,
-  html.theme-shifting .rel-inspector,
-  html.theme-shifting button {
+  html.theme-shifting .cli-right {
     transition:
-      background-color 920ms cubic-bezier(0.37, 0, 0.63, 1),
-      color 740ms cubic-bezier(0.37, 0, 0.63, 1),
-      border-color 820ms cubic-bezier(0.37, 0, 0.63, 1),
-      box-shadow 920ms cubic-bezier(0.37, 0, 0.63, 1) !important;
+      background-color 720ms cubic-bezier(0.37, 0, 0.63, 1),
+      color 560ms ease,
+      border-color 640ms ease !important;
   }
   /* Suppress global CSS panel perimeter shadow while color blobs are still contracting */
   html.aurora-transitioning .cfg-sheet,
@@ -3266,23 +3271,13 @@
     42%  { transform: rotate(-120deg); }
     100% { transform: rotate(0deg); }
   }
-  /* Day-mode counterpart to Night backlight: crisp soft drop shadows on headings & buttons */
+  /* Day-mode counterpart to Night backlight: crisp soft drop shadows on headings & semantic primary/danger buttons */
   [data-theme="light"] .brand-title,
   [data-theme="light"] .cfg-pane-hd h3,
   [data-theme="light"] .studio-hd h3,
   [data-theme="light"] .wb-usage-title,
   [data-theme="light"] .term-title {
     text-shadow: 0 2px 8px rgba(15, 23, 42, 0.10);
-  }
-  [data-theme="light"] button:not(.ghost):not(.top-tab):not(.top-act):not(.cfg-tab):not(.term-pill) {
-    background: #FFFFFF;
-    border-color: rgba(15, 23, 42, 0.07);
-    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.065), 0 1px 2px rgba(15, 23, 42, 0.04);
-  }
-  [data-theme="light"] button:not(.ghost):not(.top-tab):not(.top-act):not(.cfg-tab):not(.term-pill):hover:not(:disabled) {
-    background: #FFFFFF;
-    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.10), 0 2px 4px rgba(15, 23, 42, 0.05);
-    transform: translateY(-1px);
   }
   [data-theme="light"] button.primary {
     background: #0f172a;
@@ -3292,7 +3287,33 @@
   }
   [data-theme="light"] button.primary:hover:not(:disabled) {
     background: #1e293b;
+    color: #ffffff;
     box-shadow: 0 7px 20px rgba(15, 23, 42, 0.24);
+    transform: translateY(-1px);
+  }
+  [data-theme="light"] button.danger {
+    background: rgba(196, 50, 50, 0.08);
+    color: #b91c1c;
+    border-color: rgba(196, 50, 50, 0.24);
+    box-shadow: 0 2px 8px rgba(196, 50, 50, 0.07);
+  }
+  [data-theme="light"] button.danger:hover:not(:disabled) {
+    background: rgba(196, 50, 50, 0.14);
+    color: #991b1b;
+    border-color: rgba(196, 50, 50, 0.36);
+  }
+  [data-theme="light"] .tri-group {
+    background: rgba(15, 23, 42, 0.045);
+    border: 1px solid rgba(15, 23, 42, 0.06);
+  }
+  [data-theme="light"] .tri-btn {
+    color: var(--text-2);
+    box-shadow: none;
+  }
+  [data-theme="light"] .tri-btn.active {
+    background: #ffffff !important;
+    color: #0f172a !important;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
   }
 
   /* ===== Token Usage Modal (#usageModal) — Clean Borderless Swiss Editorial Redesign ===== */
@@ -3345,38 +3366,122 @@
     color: var(--text-3);
     font-weight: 500;
   }
+  #usageModal #usageSessionFilter {
+    border-radius: 9px;
+    border: 1px solid var(--border);
+    background: var(--input-bg);
+    padding: 5px 28px 5px 10px;
+    font-size: 12px;
+    color: var(--text-strong);
+  }
+  [data-theme="light"] #usageModal #usageSessionFilter {
+    background: #ffffff;
+    border-color: rgba(15, 23, 42, 0.08);
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+  }
+  #usageModal .cal-nav button.sm {
+    border-radius: 8px;
+    min-width: 26px;
+    height: 26px;
+    padding: 0 6px !important;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
   #usageModal .cal-month-btn {
     border: none;
     background: transparent;
-    border-radius: 0;
-    border-bottom: 1.5px solid transparent;
-    padding: 2px 6px;
+    border-radius: 7px;
+    padding: 3px 8px;
+    font-weight: 600;
+    color: var(--text-strong);
+  }
+  #usageModal .cal-month-btn:hover {
+    background: rgba(128, 134, 152, 0.10);
   }
   #usageModal .cal-month-btn.active {
-    background: transparent;
+    background: rgba(128, 134, 152, 0.14);
     color: var(--text-strong);
-    border-bottom-color: var(--text-strong);
   }
   #usageModal .cal-cell {
-    border: none;
+    border: 1px solid rgba(128, 134, 152, 0.10);
     border-radius: 7px;
-    background: transparent;
-    min-height: 32px;
+    background: rgba(128, 134, 152, 0.05);
+    min-height: 34px;
     padding: 4px 5px;
+    box-shadow: none;
+  }
+  #usageModal .cal-cell.empty {
+    border-color: transparent;
+    background: transparent;
   }
   #usageModal .cal-cell:not(.empty):hover {
-    background: rgba(128, 134, 152, 0.08);
+    border-color: var(--text-2);
+    transform: translateY(-1px);
+  }
+  /* Unified Green Heat Intensity Shading in BOTH Night and Day Modes */
+  #usageModal .cal-cell.lvl-1,
+  #usageModal .cal-sw.lvl-1 {
+    background: rgba(74, 200, 114, 0.18);
+    border-color: rgba(74, 200, 114, 0.32);
+  }
+  #usageModal .cal-cell.lvl-2,
+  #usageModal .cal-sw.lvl-2 {
+    background: rgba(74, 200, 114, 0.35);
+    border-color: rgba(74, 200, 114, 0.52);
+  }
+  #usageModal .cal-cell.lvl-3,
+  #usageModal .cal-sw.lvl-3 {
+    background: rgba(58, 184, 98, 0.56);
+    border-color: rgba(74, 200, 114, 0.72);
+  }
+  #usageModal .cal-cell.lvl-4,
+  #usageModal .cal-sw.lvl-4 {
+    background: rgba(38, 162, 78, 0.82);
+    border-color: rgba(58, 196, 102, 0.94);
+  }
+  [data-theme="light"] #usageModal .cal-cell {
+    background: rgba(15, 23, 42, 0.03);
+    border-color: rgba(15, 23, 42, 0.055);
+  }
+  [data-theme="light"] #usageModal .cal-cell.empty {
+    background: transparent;
+    border-color: transparent;
+  }
+  [data-theme="light"] #usageModal .cal-cell.lvl-1,
+  [data-theme="light"] #usageModal .cal-sw.lvl-1 {
+    background: rgba(34, 154, 72, 0.16);
+    border-color: rgba(34, 154, 72, 0.26);
+  }
+  [data-theme="light"] #usageModal .cal-cell.lvl-2,
+  [data-theme="light"] #usageModal .cal-sw.lvl-2 {
+    background: rgba(34, 154, 72, 0.34);
+    border-color: rgba(34, 154, 72, 0.48);
+  }
+  [data-theme="light"] #usageModal .cal-cell.lvl-3,
+  [data-theme="light"] #usageModal .cal-sw.lvl-3 {
+    background: rgba(26, 142, 64, 0.58);
+    border-color: rgba(26, 142, 64, 0.74);
+  }
+  [data-theme="light"] #usageModal .cal-cell.lvl-4,
+  [data-theme="light"] #usageModal .cal-sw.lvl-4 {
+    background: rgba(18, 122, 54, 0.86);
+    border-color: rgba(18, 122, 54, 0.96);
+  }
+  #usageModal .cal-cell.lvl-3 .cal-day,
+  #usageModal .cal-cell.lvl-3 .cal-val,
+  #usageModal .cal-cell.lvl-4 .cal-day,
+  #usageModal .cal-cell.lvl-4 .cal-val {
+    color: #ffffff;
   }
   #usageModal .cal-cell.is-today {
-    box-shadow: inset 0 -2px 0 var(--text-2);
+    box-shadow: inset 0 -2px 0 var(--text-strong);
   }
+  /* Selected day keeps its green intensity shading with a crisp high-contrast ring! */
   #usageModal .cal-cell.selected {
-    background: var(--text-strong) !important;
-    box-shadow: none !important;
-  }
-  #usageModal .cal-cell.selected .cal-day,
-  #usageModal .cal-cell.selected .cal-val {
-    color: var(--bg) !important;
+    box-shadow: 0 0 0 2px var(--text-strong) !important;
+    border-color: var(--text-strong) !important;
+    z-index: 2;
   }
   #usageModal .model-chart-wrap {
     border: none;
@@ -3404,23 +3509,30 @@
   }
   #usageModal .usage-sess-strip {
     border-top: none;
-    padding-top: 2px;
-    gap: 10px;
+    padding-top: 6px;
+    gap: 8px;
+    flex-wrap: wrap;
+    align-items: center;
   }
   #usageModal .usage-sess-pill {
-    border: none;
-    border-bottom: 1px solid transparent;
-    border-radius: 0;
-    background: transparent;
-    padding: 2px 2px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    border: 1px solid var(--border);
+    border-radius: 999px;
+    background: rgba(128, 134, 152, 0.06);
+    padding: 4px 10px;
+    line-height: 1.3;
+    white-space: nowrap;
   }
   #usageModal .usage-sess-pill:hover {
-    background: transparent;
-    border-bottom-color: var(--text-2);
+    background: rgba(128, 134, 152, 0.12);
+    border-color: var(--text-2);
   }
   #usageModal .usage-sess-pill.active {
-    background: transparent;
-    border-bottom: 2px solid var(--text-strong);
+    background: rgba(34, 154, 72, 0.12);
+    border-color: rgba(34, 154, 72, 0.45);
+    color: var(--text-strong);
   }
   #usageModal .usage-req-wrap {
     border: none;
@@ -4630,6 +4742,17 @@
           <!-- Pane 7: System, WebUI & Plugins -->
           <div id="cfg-pane-system" class="cfg-pane">
             <div class="cfg-list sh-container">
+              <div class="cfg-row" data-rel-key="theme_policy">
+                <div class="cfg-k"><div class="cfg-title">界面主题模式</div><div class="cfg-desc">支持跟随系统深浅或时间（07:00–19:00 日间 / 夜间）；顶栏按钮仅在当前页临时切换，刷新后仍按此策略生效</div></div>
+                <div class="cfg-v">
+                  <div class="tri-group" id="cfgThemePolicyGroup">
+                    <button type="button" class="tri-btn" data-policy="system" onclick="setThemePolicy('system')">跟随系统</button>
+                    <button type="button" class="tri-btn" data-policy="time" onclick="setThemePolicy('time')">跟随时间</button>
+                    <button type="button" class="tri-btn" data-policy="light" onclick="setThemePolicy('light')">始终日间</button>
+                    <button type="button" class="tri-btn" data-policy="dark" onclick="setThemePolicy('dark')">始终夜间</button>
+                  </div>
+                </div>
+              </div>
               <div class="cfg-row" data-rel-key="bot_name_log">
                 <div class="cfg-k"><div class="cfg-title">机器人名称与日志级别</div><div class="cfg-desc">展示在顶栏与对话上下文中的名称</div></div>
                 <div class="cfg-v pair">
@@ -6015,6 +6138,11 @@ const MatrixBG = (() => {
     return [tetra, octa, diamond, pentPyramid, pentAntiprism, rhombicDodeca];
   })();
 
+  let fallMode = false;
+  let fallElapsed = 0;
+  let nightRevealAlpha = 1;
+  let dayRevealAlpha = 1;
+
   function initPolyhedra() {
     polyhedra.length = 0;
     const count = Math.max(195, Math.min(340, Math.floor((W * H) / 4600)));
@@ -6025,8 +6153,8 @@ const MatrixBG = (() => {
         tpl,
         x: Math.random() * W,
         y: Math.random() * (H + 60) - 30,
-        ox: 0, oy: 0,                       // cursor-driven displacement offset
-        ovx: 0, ovy: 0,                     // cursor-driven offset velocity
+        vx: 0, vy: 0,                       // independent elastic bounce & free-fall velocity
+        fallG: 0,
         size: (5.4 + Math.random() * 5.8) * (0.82 + depth * 0.36), // larger crisp wireframe polyhedra
         riseSpeed: (8 + Math.random() * 14) * (0.65 + depth * 0.55), // slow anti-gravity rise
         swayAmp: 5 + Math.random() * 12,
@@ -6301,103 +6429,139 @@ const MatrixBG = (() => {
     ctx.restore();
   }
 
-  function drawLightPolyhedraFrame(dt) {
-    // Frame-rate-independent damping per motion-web skill: 1 - exp(-k * dt)
-    const dampVel = dt > 0 ? Math.exp(-3.8 * dt) : 1;
-    const dampPos = dt > 0 ? Math.exp(-2.4 * dt) : 1;
-    const dampSpin = dt > 0 ? Math.exp(-3.0 * dt) : 1;
-    const dampExcite = dt > 0 ? Math.exp(-4.2 * dt) : 1;
+  function drawLightPolyhedraFrame(dt, isFalling) {
+    // Frame-rate-independent damping: elastic bounce glides smoothly & decelerates in zero-G air
+    const dampBounce = dt > 0 ? Math.exp(-2.15 * dt) : 1;
+    const dampSpin = dt > 0 ? Math.exp(-2.6 * dt) : 1;
+    const dampExcite = dt > 0 ? Math.exp(-3.6 * dt) : 1;
     if (dt > 0) {
       const pDecay = Math.exp(-9.0 * dt);
       ptrVx *= pDecay;
       ptrVy *= pDecay;
+      if (!isFalling && dayRevealAlpha < 1) {
+        dayRevealAlpha = Math.min(1, dayRevealAlpha + dt / 0.48);
+      }
+      if (isFalling) fallElapsed += dt;
     }
 
-    // Subtle click buoyant wave rings
-    for (let i = lightWaves.length - 1; i >= 0; i--) {
-      const w = lightWaves[i];
-      w.r += w.speed * dt;
-      if (w.r > w.maxR) { lightWaves.splice(i, 1); continue; }
-      const prog = 1 - w.r / w.maxR;
-      ctx.beginPath();
-      ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
-      ctx.strokeStyle = `rgba(148, 156, 174, ${(w.alpha * prog * 0.55).toFixed(3)})`;
-      ctx.lineWidth = 1;
-      ctx.stroke();
+    // Subtle click buoyant wave rings (normal day mode only)
+    if (!isFalling) {
+      for (let i = lightWaves.length - 1; i >= 0; i--) {
+        const w = lightWaves[i];
+        w.r += w.speed * dt;
+        if (w.r > w.maxR) { lightWaves.splice(i, 1); continue; }
+        const prog = 1 - w.r / w.maxR;
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(128, 138, 158, ${(w.alpha * prog * 0.55).toFixed(3)})`;
+        ctx.lineWidth = 1;
+        ctx.stroke();
+      }
     }
 
     const activeNodes = [];
-    const ptrActive = ptrX > -500 && !reducedMotion;
-    const INTERACT_R = 165;
+    const ptrActive = !isFalling && ptrX > -500 && !reducedMotion;
+    const ptrSpeed = Math.hypot(ptrVx, ptrVy);
+    let remainingOnScreen = 0;
+    const fallDarkBlend = isFalling ? Math.min(1, fallElapsed / 0.55) : 0;
 
     for (let i = 0; i < polyhedra.length; i++) {
       const p = polyhedra[i];
       if (!reducedMotion && dt > 0) {
-        // Slow anti-gravity upward drift
-        p.y -= p.riseSpeed * dt;
-        if (p.y < -28) {
-          p.y = H + 26 + Math.random() * 18;
-          p.x = Math.random() * W;
-          p.ox = 0; p.oy = 0; p.ovx = 0; p.ovy = 0;
-        }
-        // Cursor-driven magnetic repulsion + velocity vortex wake
-        const baseX = p.x + Math.sin(elapsed * p.swayFreq + p.phase) * p.swayAmp;
-        const curX = baseX + p.ox;
-        const curY = p.y + p.oy;
+        if (isFalling) {
+          // Free-fall straight down under gravity until exiting the bottom of the screen!
+          p.vy += p.fallG * dt;
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          const spinMul = 1 + p.spinBoost;
+          p.rx += p.vrx * spinMul * dt;
+          p.ry += p.vry * spinMul * dt;
+          p.rz += p.vrz * spinMul * dt;
+          p.spinBoost *= dampSpin;
+        } else {
+          // Anti-gravity upward float + independent elastic cursor-bounce velocity
+          p.x += p.vx * dt;
+          p.y += (p.vy - p.riseSpeed) * dt;
+          p.vx *= dampBounce;
+          p.vy *= dampBounce;
 
-        if (ptrActive) {
-          const dx = curX - ptrX;
-          const dy = curY - ptrY;
-          const dist = Math.hypot(dx, dy);
-          if (dist < INTERACT_R && dist > 0.5) {
-            const falloff = 1 - dist / INTERACT_R;
-            const smooth = falloff * falloff * (3 - 2 * falloff);
-            const nx = dx / dist, ny = dy / dist;
-            // Gentle radial repulsion + cursor-velocity swirl
-            const repel = 185 * smooth * dt;
-            p.ovx += (nx * repel) + ptrVx * smooth * 2.1 * dt;
-            p.ovy += (ny * repel) + ptrVy * smooth * 2.1 * dt - 22 * smooth * dt;
-            p.spinBoost = Math.min(3.4, p.spinBoost + smooth * 4.2 * dt);
-            p.excite = Math.max(p.excite, smooth);
+          if (p.y < -32) {
+            p.y = H + 28 + Math.random() * 18;
+            p.x = Math.random() * W;
+            p.vx = 0; p.vy = 0;
+          } else if (p.y > H + 46) {
+            p.y = H + 28;
+            p.vy = -Math.abs(p.vy) * 0.35;
           }
-        }
+          if (p.x < -34) p.x = W + 26;
+          else if (p.x > W + 34) p.x = -26;
 
-        // Click buoyant impulse
-        for (let wi = 0; wi < lightWaves.length; wi++) {
-          const w = lightWaves[wi];
-          const dx = curX - w.x;
-          const dy = curY - w.y;
-          const dist = Math.hypot(dx, dy);
-          if (Math.abs(dist - w.r) < 36 && dist > 1) {
-            const imp = (1 - Math.abs(dist - w.r) / 36) * 210 * dt;
-            p.ovx += (dx / dist) * imp;
-            p.ovy += (dy / dist) * imp - 40 * dt;
-            p.spinBoost = Math.min(3.6, p.spinBoost + 2.5 * dt);
-            p.excite = Math.max(p.excite, 0.85);
+          const curX = p.x + Math.sin(elapsed * p.swayFreq + p.phase) * p.swayAmp;
+          const curY = p.y;
+
+          // Tactile Elastic Collision Bounce when cursor touches a polyhedron!
+          if (ptrActive) {
+            const dx = curX - ptrX;
+            const dy = curY - ptrY;
+            const hitR = p.size * 2.2 + 34;
+            const dist = Math.hypot(dx, dy);
+            if (dist < hitR && dist > 0.2) {
+              const nx = dx / dist, ny = dy / dist;
+              const pen = 1 - dist / hitR;
+              // Separate immediately from cursor + impart crisp elastic bounce velocity + cursor momentum!
+              const pushPos = (hitR - dist) * 0.36;
+              p.x += nx * pushPos;
+              p.y += ny * pushPos;
+              const bounceSpd = 260 + ptrSpeed * 15;
+              const impulse = Math.min(1, 0.38 + pen * 0.72);
+              p.vx += nx * bounceSpd * impulse + ptrVx * 6.5 * pen;
+              p.vy += ny * bounceSpd * impulse + ptrVy * 6.5 * pen;
+              const spd = Math.hypot(p.vx, p.vy);
+              if (spd > 720) { p.vx = (p.vx / spd) * 720; p.vy = (p.vy / spd) * 720; }
+              p.spinBoost = Math.min(5.5, p.spinBoost + 2.4 + pen * 2.8);
+              p.excite = Math.max(p.excite, 0.65 + pen * 0.35);
+            }
           }
+
+          // Click buoyant impulse
+          for (let wi = 0; wi < lightWaves.length; wi++) {
+            const w = lightWaves[wi];
+            const dx = curX - w.x;
+            const dy = curY - w.y;
+            const dist = Math.hypot(dx, dy);
+            if (Math.abs(dist - w.r) < 38 && dist > 1) {
+              const imp = (1 - Math.abs(dist - w.r) / 38) * 320 * dt;
+              p.vx += (dx / dist) * imp;
+              p.vy += (dy / dist) * imp - 35 * dt;
+              p.spinBoost = Math.min(4.2, p.spinBoost + 2.8 * dt);
+              p.excite = Math.max(p.excite, 0.85);
+            }
+          }
+
+          const spinMul = 1 + p.spinBoost;
+          p.rx += p.vrx * spinMul * dt;
+          p.ry += p.vry * spinMul * dt;
+          p.rz += p.vrz * spinMul * dt;
+          p.spinBoost *= dampSpin;
+          p.excite *= dampExcite;
         }
-
-        p.ox = (p.ox + p.ovx * dt) * dampPos;
-        p.oy = (p.oy + p.ovy * dt) * dampPos;
-        p.ovx *= dampVel;
-        p.ovy *= dampVel;
-
-        const spinMul = 1 + p.spinBoost;
-        p.rx += p.vrx * spinMul * dt;
-        p.ry += p.vry * spinMul * dt;
-        p.rz += p.vrz * spinMul * dt;
-        p.spinBoost *= dampSpin;
-        p.excite *= dampExcite;
       }
 
-      const drawX = p.x + Math.sin(elapsed * p.swayFreq + p.phase) * p.swayAmp + p.ox;
-      const drawY = p.y + p.oy;
+      const drawX = p.x + (isFalling ? 0 : Math.sin(elapsed * p.swayFreq + p.phase) * p.swayAmp);
+      const drawY = p.y;
+
+      if (isFalling) {
+        if (drawY > H + 38) continue;
+        remainingOnScreen++;
+      }
 
       // Soft vertical edge fade so polyhedra emerge & vanish gracefully
-      const edgeFade = Math.min(1, Math.min(drawY + 24, H - drawY + 24) / 72);
+      const edgeFade = isFalling
+        ? Math.min(1, Math.max(0, (H + 34 - drawY) / 56))
+        : Math.min(1, Math.min(drawY + 24, H - drawY + 24) / 72) * dayRevealAlpha;
       if (edgeFade <= 0.01) continue;
 
-      if (p.excite > 0.14) {
+      if (!isFalling && p.excite > 0.14) {
         activeNodes.push({ x: drawX, y: drawY, e: p.excite });
       }
 
@@ -6411,33 +6575,29 @@ const MatrixBG = (() => {
 
       for (let vi = 0; vi < verts.length; vi++) {
         let [vx, vy, vz] = verts[vi];
-        // Rotate X
         let y1 = vy * cx - vz * sx;
         let z1 = vy * sx + vz * cx;
-        // Rotate Y
         let x2 = vx * cy + z1 * sy;
         let z2 = -vx * sy + z1 * cy;
-        // Rotate Z
         let x3 = x2 * cz - y1 * sz;
         let y3 = x2 * sz + y1 * cz;
-        // Subtle perspective projection
         const persp = 3.2 / (3.2 - z2 * 0.65);
         proj[vi] = [drawX + x3 * rScale * persp, drawY + y3 * rScale * persp, z2];
       }
 
-      // Draw hollow deeper slate-gray wireframe edges (depth-shaded front vs back)
+      // Draw hollow deeper slate-gray wireframe edges (brightening gently during fall into dark sky)
       const baseAlpha = (0.24 + p.depth * 0.22 + p.excite * 0.34) * edgeFade;
       const edges = p.tpl.e;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
+      const baseShade = 112 + fallDarkBlend * 72;
       for (let ei = 0; ei < edges.length; ei++) {
         const a = proj[edges[ei][0]];
         const b = proj[edges[ei][1]];
         const zAvg = (a[2] + b[2]) * 0.5;
-        const depthFactor = 0.60 + (zAvg + 1) * 0.24; // back edges softer, front edges crisper
+        const depthFactor = 0.60 + (zAvg + 1) * 0.24;
         const alpha = Math.min(0.78, baseAlpha * depthFactor);
-        // Deeper cool slate-graphite skeleton -> sharpens cleanly on cursor wake
-        const shade = Math.round(112 - p.excite * 58);
+        const shade = Math.round(baseShade - p.excite * 50);
         ctx.strokeStyle = `rgba(${shade}, ${shade + 6}, ${shade + 18}, ${alpha.toFixed(3)})`;
         ctx.lineWidth = (0.85 + p.depth * 0.32 + p.excite * 0.30) * (zAvg > 0 ? 1.08 : 0.88);
         ctx.beginPath();
@@ -6447,8 +6607,13 @@ const MatrixBG = (() => {
       }
     }
 
+    if (isFalling && (remainingOnScreen === 0 || fallElapsed >= 0.72)) {
+      fallMode = false;
+      nightRevealAlpha = 0.001;
+    }
+
     // Gossamer proximity hairlines among cursor-excited polyhedra
-    if (activeNodes.length > 1) {
+    if (!isFalling && activeNodes.length > 1) {
       ctx.lineWidth = 0.7;
       for (let i = 0; i < activeNodes.length; i++) {
         const a = activeNodes[i];
@@ -6473,10 +6638,24 @@ const MatrixBG = (() => {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
 
-    if (document.documentElement.getAttribute('data-theme') === 'light') {
-      drawLightPolyhedraFrame(dt);
+    // Phase 1 of Day -> Night: free-fall all on-screen polyhedra to the bottom BEFORE Night matrix appears!
+    if (fallMode) {
+      drawLightPolyhedraFrame(dt, true);
       return;
     }
+
+    if (document.documentElement.getAttribute('data-theme') === 'light') {
+      drawLightPolyhedraFrame(dt, false);
+      return;
+    }
+
+    // Phase 2 of Day -> Night: smoothly reveal Night background once polyhedra have landed at bottom
+    if (nightRevealAlpha < 1 && dt > 0) {
+      nightRevealAlpha = Math.min(1, nightRevealAlpha + dt / 0.54);
+    }
+    const nightFade = 1 - Math.pow(1 - nightRevealAlpha, 3);
+    ctx.save();
+    ctx.globalAlpha = nightFade;
 
     const col = getColors();
 
@@ -6567,6 +6746,7 @@ const MatrixBG = (() => {
         }
       }
     }
+    ctx.restore();
   }
 
   function loop(now) {
@@ -6587,6 +6767,33 @@ const MatrixBG = (() => {
 
   const apiObj = {
     refreshTheme: () => { if (staticOnly || manualClock) drawFrame(0); },
+    triggerDayToNight: () => {
+      if (reducedMotion || staticOnly) {
+        fallMode = false;
+        nightRevealAlpha = 1;
+        return;
+      }
+      fallMode = true;
+      fallElapsed = 0;
+      nightRevealAlpha = 0;
+      for (let i = 0; i < polyhedra.length; i++) {
+        const p = polyhedra[i];
+        p.fallG = 3200 + p.depth * 1400 + Math.random() * 700;
+        const heightBoost = (1 - Math.max(0, Math.min(1, p.y / Math.max(1, H)))) * 340;
+        p.vy = Math.max(60, p.vy) + 140 + heightBoost + Math.random() * 110;
+        p.vx += (Math.random() - 0.5) * 48;
+        p.spinBoost += 1.6 + Math.random() * 1.4;
+      }
+    },
+    triggerNightToDay: () => {
+      fallMode = false;
+      nightRevealAlpha = 1;
+      initPolyhedra();
+      dayRevealAlpha = reducedMotion ? 1 : 0.02;
+      for (let i = 0; i < polyhedra.length; i++) {
+        polyhedra[i].y += 28;
+      }
+    },
     setManualClock: (on) => {
       manualClock = !!on;
       if (!manualClock && !staticOnly) {
@@ -6974,7 +7181,7 @@ const WbAuroraEngine = (function() {
     ctx.clip('evenodd');
     ctx.globalCompositeOperation = 'lighter';
 
-    const samples = 28;
+    const samples = 18;
     const sliceH = h / samples;
     const WEAK_REACH = 13 * dpr;
     const STRONG_REACH = 24 * dpr;
@@ -7131,8 +7338,39 @@ const WbAuroraEngine = (function() {
   };
 })();
 
-function toggleTheme() {
-  const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+// Theme Policy Manager: system (OS dark/light) | time (07:00-19:00 Day) | light | dark
+// Clicking the topbar theme button ONLY temporarily toggles on the current page; refreshing follows policy!
+window._themeTempOverride = false;
+
+function getThemePolicy() {
+  try {
+    const p = localStorage.getItem('agy_wb_theme_policy');
+    if (p === 'system' || p === 'time' || p === 'light' || p === 'dark') return p;
+    const old = localStorage.getItem('agy_wb_theme');
+    if (old === 'light' || old === 'dark') return old;
+  } catch (_) {}
+  return 'system';
+}
+
+function resolveThemeForPolicy(policy) {
+  if (policy === 'light' || policy === 'dark') return policy;
+  if (policy === 'time') {
+    const h = new Date().getHours();
+    return (h >= 7 && h < 19) ? 'light' : 'dark';
+  }
+  return (window.matchMedia && window.matchMedia('(prefers-color-scheme: light)').matches) ? 'light' : 'dark';
+}
+
+function syncThemePolicyUI() {
+  const policy = getThemePolicy();
+  document.querySelectorAll('#cfgThemePolicyGroup .tri-btn').forEach(btn => {
+    btn.classList.toggle('active', btn.dataset.policy === policy);
+  });
+}
+
+function applyThemeAnimated(next) {
+  const cur = document.documentElement.getAttribute('data-theme') || 'dark';
+  if (cur === next) return;
   const toDay = next === 'light';
   const root = document.documentElement;
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -7154,16 +7392,50 @@ function toggleTheme() {
     }
     root.classList.add('theme-shifting');
     clearTimeout(window._themeShiftTimer);
-    window._themeShiftTimer = setTimeout(() => root.classList.remove('theme-shifting'), 1200);
+    window._themeShiftTimer = setTimeout(() => root.classList.remove('theme-shifting'), 1180);
     WbAuroraEngine.startTransition(!toDay);
   }
 
   root.setAttribute('data-theme', next);
-  localStorage.setItem('agy_wb_theme', next);
   syncThemeToggleIcon();
+  if (!toDay && MatrixBG.triggerDayToNight) MatrixBG.triggerDayToNight();
+  else if (toDay && MatrixBG.triggerNightToDay) MatrixBG.triggerNightToDay();
   MatrixBG.refreshTheme();
   if (reduced) WbAuroraEngine.syncSteady();
 }
+
+function setThemePolicy(policy) {
+  if (!['system', 'time', 'light', 'dark'].includes(policy)) return;
+  try { localStorage.setItem('agy_wb_theme_policy', policy); } catch (_) {}
+  window._themeTempOverride = false;
+  syncThemePolicyUI();
+  const resolved = resolveThemeForPolicy(policy);
+  applyThemeAnimated(resolved);
+  const labels = { system: '跟随系统深浅', time: '跟随时间（07:00–19:00 日间）', light: '始终日间', dark: '始终夜间' };
+  if (typeof toast === 'function') toast('主题模式已设为：' + (labels[policy] || policy));
+}
+
+function toggleTheme() {
+  // Temporary per-page toggle only — does NOT overwrite System Settings policy!
+  window._themeTempOverride = true;
+  const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  applyThemeAnimated(next);
+}
+
+syncThemePolicyUI();
+if (window.matchMedia) {
+  const _mql = window.matchMedia('(prefers-color-scheme: light)');
+  const _onSysTheme = () => {
+    if (window._themeTempOverride) return;
+    if (getThemePolicy() === 'system') applyThemeAnimated(resolveThemeForPolicy('system'));
+  };
+  if (_mql.addEventListener) _mql.addEventListener('change', _onSysTheme);
+  else if (_mql.addListener) _mql.addListener(_onSysTheme);
+}
+setInterval(() => {
+  if (window._themeTempOverride) return;
+  if (getThemePolicy() === 'time') applyThemeAnimated(resolveThemeForPolicy('time'));
+}, 60000);
 
 function toast(msg, isErr = false) {
   const el = document.getElementById('toast');
