@@ -266,18 +266,48 @@
     display: flex; align-items: center; justify-content: space-between; gap: 16px;
     flex-shrink: 0; z-index: 20; position: relative;
   }
-  /* Day mode: crisp solid topbar with NO frosted glass / blur */
+  /* Day mode: borderless transparent topbar — NO frosted glass, NO horizontal divider line */
   [data-theme="light"] .topbar {
-    background: #FFFFFF;
+    background: transparent;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    border-bottom: 1px solid #E5E7EF;
-    box-shadow: 0 1px 0 rgba(15, 23, 42, 0.03), 0 4px 16px rgba(15, 23, 42, 0.035);
+    border-bottom: none;
+    box-shadow: none;
   }
-  [data-theme="light"] .topbar .sh-hl,
-  [data-theme="light"] .topbar .sh-active-hl {
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+  /* Top navigation & actions: NO rounded-rectangle boxes — clean sliding underline indicator */
+  .top-nav .sh-hl,
+  .top-right .sh-hl,
+  .top-right .sh-active-hl {
+    background: transparent !important;
+    border: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+  .top-nav .sh-hl {
+    border-bottom: 1.5px solid var(--border) !important;
+  }
+  .top-nav .sh-active-hl {
+    background: transparent !important;
+    border: none !important;
+    border-bottom: 2px solid var(--text-strong) !important;
+    border-radius: 0 !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    box-shadow: none !important;
+  }
+  .term-pills .sh-hl,
+  .term-pills .sh-active-hl {
+    background: transparent !important;
+    border: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+  }
+  .term-pills .sh-active-hl {
+    border-bottom: 1.8px solid var(--text-strong) !important;
   }
   .top-left { display: flex; align-items: center; gap: 9px; min-width: 0; cursor: default; }
   .brand-title { font-size: 15px; font-weight: 700; color: var(--text-strong); white-space: nowrap; letter-spacing: -0.01em; }
@@ -320,13 +350,13 @@
   .wb-left {
     display: flex; flex-direction: column; min-height: 0; min-width: 0;
   }
-  /* Tier 1 Frosted Log Column */
+  /* Open Borderless Log Column (no frosted veil over background, no vertical seam line) */
   .wb-right {
     display: flex; flex-direction: column; min-height: 0; min-width: 0;
-    border-left: 1px solid var(--glass-1-border);
-    background: var(--glass-1);
-    backdrop-filter: blur(16px) saturate(125%);
-    -webkit-backdrop-filter: blur(16px) saturate(125%);
+    border-left: none;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
   }
 
   /* Open Borderless Trigger & Minimal Meta Bar */
@@ -420,24 +450,36 @@
   .typing i:nth-child(3) { animation-delay: .3s; }
   @keyframes bounce { 0%, 80%, 100% { opacity: .3; transform: translateY(0); } 40% { opacity: 1; transform: translateY(-3px); } }
 
-  /* Right Frosted Real-Time Log Stream */
+  /* Open Real-Time Log Stream Header (no frosted backdrop, no rigid horizontal seam) */
   .term-hd {
-    padding: 10px 16px; border-bottom: 1px solid var(--border);
+    padding: 8px 18px 4px; border-bottom: none;
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    background: var(--glass-2);
-    backdrop-filter: blur(20px);
-    -webkit-backdrop-filter: blur(20px);
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
     flex-shrink: 0;
   }
-  .term-title { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--text-strong); margin-right: 6px; }
+  .term-uptime {
+    font-family: var(--font-mono);
+    font-size: 11.5px;
+    color: var(--text-3);
+    font-weight: 500;
+    margin-right: 4px;
+  }
+  .term-title { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--text-strong); margin-right: 4px; }
   .term-pills { display: inline-flex; gap: 2px; padding: 1px; }
   .term-pill {
-    padding: 4px 9px; font-size: 12px; font-weight: 600; border-radius: 7px;
+    padding: 4px 8px; font-size: 12px; font-weight: 600; border-radius: 0;
     border: none; background: transparent !important; backdrop-filter: none; color: var(--text-3);
   }
   .term-pill:hover { color: var(--text-strong); }
   .term-pill.active { color: var(--text-strong); }
-  .term-search { width: 126px !important; padding: 4px 9px !important; font-size: 12px !important; }
+  .term-search {
+    width: 112px !important; padding: 3px 2px !important; font-size: 12px !important;
+    background: transparent !important; border: none !important;
+    border-bottom: 1px solid var(--border) !important; border-radius: 0 !important;
+  }
+  .term-search:focus { border-bottom-color: var(--text-strong) !important; background: transparent !important; }
   .log-viewport {
     flex: 1; min-height: 0; overflow-y: auto; padding: 12px 16px;
     font-family: var(--font-mono); font-size: 12.5px; line-height: 1.65; color: var(--text);
@@ -480,9 +522,9 @@
   .log-row.ERROR .log-msg, .log-row.CRITICAL .log-msg { color: var(--err); }
   .log-row.WARNING .log-msg { color: var(--warn); }
   .term-subbar {
-    padding: 5px 16px; border-bottom: 1px solid var(--border);
+    padding: 2px 18px 6px; border-bottom: none;
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    background: var(--glass-1); flex-shrink: 0;
+    background: transparent; flex-shrink: 0;
   }
   .log-tag {
     display: inline-block; padding: 0 5px; margin-right: 5px; border-radius: 4px;
@@ -1652,16 +1694,16 @@
   @media (max-width: 1339px) {
     .ag-flank { display: none !important; }
   }
-  /* ===== Workbench Token Usage Panel & 3-Layer Centered Analytics Modal ===== */
+  /* ===== Workbench Token Usage Panel — Swiss Editorial Borderless Telemetry ===== */
   .wb-usage-panel {
-    border-bottom: 1px solid var(--glass-1-border);
-    background: var(--glass-2);
-    backdrop-filter: blur(18px) saturate(135%);
-    -webkit-backdrop-filter: blur(18px) saturate(135%);
-    padding: 10px 14px 9px;
+    border-bottom: none;
+    background: transparent;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    padding: 10px 18px 8px;
     display: flex;
     flex-direction: column;
-    gap: 8px;
+    gap: 10px;
     flex-shrink: 0;
   }
   .wb-usage-panel.collapsed .wb-usage-body { display: none; }
@@ -1669,95 +1711,97 @@
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
   }
   .wb-usage-hd-left {
-    display: flex; align-items: center; gap: 7px; min-width: 0; flex-wrap: wrap;
+    display: flex; align-items: center; gap: 8px; min-width: 0; flex-wrap: wrap;
   }
   .wb-usage-title {
-    font-size: 12.5px; font-weight: 700; color: var(--text-strong);
+    font-size: 12px; font-weight: 700; letter-spacing: 0.04em; color: var(--text-strong);
     display: inline-flex; align-items: center; gap: 5px;
   }
   .wb-usage-pill {
     display: inline-flex; align-items: center; gap: 4px;
-    padding: 1.5px 7px; border-radius: 999px; font-size: 11px; font-weight: 600;
-    background: var(--input-bg); border: 1px solid var(--input-border); color: var(--text-2);
+    padding: 0; border-radius: 0; font-size: 11.5px; font-weight: 500;
+    background: transparent; border: none; color: var(--text-3);
     max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
-  .wb-usage-body { display: flex; flex-direction: column; gap: 7px; }
+  .wb-usage-body { display: flex; flex-direction: column; gap: 10px; }
   .wb-usage-grid {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 6px;
+    gap: 10px 14px;
+    padding: 2px 0;
   }
   .wb-u-stat {
-    padding: 6px 8px;
-    border-radius: 9px;
-    background: var(--input-bg);
-    border: 1px solid var(--input-border);
-    display: flex; flex-direction: column; gap: 2px; min-width: 0;
+    padding: 2px 0 2px 8px;
+    border-radius: 0;
+    background: transparent;
+    border: none;
+    border-left: 1.5px solid var(--border);
+    display: flex; flex-direction: column; gap: 1px; min-width: 0;
   }
   .wb-u-stat.accent {
-    background: var(--shared-active-bg);
-    border-color: var(--shared-active-border);
+    background: transparent;
+    border-left: 2px solid var(--text-strong);
   }
-  .wb-u-k { font-size: 10.5px; color: var(--text-3); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .wb-u-v { font-family: var(--font-mono); font-size: 13px; font-weight: 700; color: var(--text-strong); line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wb-u-k { font-size: 10px; letter-spacing: 0.02em; color: var(--text-3); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .wb-u-v { font-family: var(--font-mono); font-size: 14.5px; font-weight: 700; color: var(--text-strong); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wb-u-v.ok { color: var(--ok); }
   .wb-u-sub { font-size: 10px; color: var(--text-3); font-family: var(--font-mono); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .wb-usage-foot {
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    font-size: 11.5px; color: var(--text-2);
-    padding-top: 4px; border-top: 1px solid var(--border);
+    font-size: 11px; color: var(--text-3);
+    padding-top: 2px; border-top: none;
   }
   .wb-usage-foot-chip {
-    display: inline-flex; align-items: center; gap: 5px;
-    cursor: pointer; padding: 2px 6px; border-radius: 6px; transition: background .15s, color .15s;
+    display: inline-flex; align-items: center; gap: 4px;
+    cursor: pointer; padding: 1px 4px; border-radius: 0; transition: color .15s;
   }
-  .wb-usage-foot-chip:hover { background: var(--shared-bg); color: var(--text-strong); }
+  .wb-usage-foot-chip:hover { background: transparent; color: var(--text-strong); }
 
-  /* Scene micro-badges */
+  /* Scene micro-badges (clean inline tint, no hard border box) */
   .sc-badge {
-    display: inline-flex; align-items: center; padding: 0.5px 6px; border-radius: 5px;
-    font-size: 10.5px; font-weight: 700; line-height: 1.55; flex-shrink: 0;
-    border: 1px solid transparent;
+    display: inline-flex; align-items: center; padding: 0 4px; border-radius: 3px;
+    font-size: 10.5px; font-weight: 700; line-height: 1.5; flex-shrink: 0;
+    border: none;
   }
-  .sc-badge.group { color: #38bdf8; background: rgba(56,189,248,0.12); border-color: rgba(56,189,248,0.28); }
-  .sc-badge.private { color: #34d399; background: rgba(52,211,153,0.12); border-color: rgba(52,211,153,0.28); }
-  .sc-badge.playground { color: #c084fc; background: rgba(192,132,252,0.13); border-color: rgba(192,132,252,0.30); }
-  .sc-badge.subagent { color: #fbbf24; background: rgba(251,191,36,0.13); border-color: rgba(251,191,36,0.30); }
-  .sc-badge.other { color: var(--text-2); background: var(--input-bg); border-color: var(--input-border); }
+  .sc-badge.group { color: #0284c7; background: rgba(56,189,248,0.12); }
+  .sc-badge.private { color: #059669; background: rgba(52,211,153,0.13); }
+  .sc-badge.playground { color: #9333ea; background: rgba(192,132,252,0.13); }
+  .sc-badge.subagent { color: #d97706; background: rgba(251,191,36,0.13); }
+  .sc-badge.other { color: var(--text-2); background: transparent; }
 
-  /* Workbench Account Quota & Reset Countdown Strip */
+  /* Workbench Account Quota Strip — Flat Borderless Telemetry Bars */
   .wb-quota-bar {
     display: flex;
     flex-direction: column;
     gap: 5px;
-    padding: 7px 9px;
-    border-radius: 9px;
-    background: var(--input-bg);
-    border: 1px solid var(--input-border);
+    padding: 0;
+    border-radius: 0;
+    background: transparent;
+    border: none;
   }
   .wb-quota-top {
     display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
-    font-size: 11px; color: var(--text-2);
+    font-size: 11px; color: var(--text-3);
   }
   .wb-quota-acct {
     display: inline-flex; align-items: center; gap: 5px;
-    font-family: var(--font-mono); color: var(--text-strong); font-weight: 600;
+    font-family: var(--font-mono); color: var(--text-2); font-weight: 600;
     max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   }
   .wb-quota-groups {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
-    gap: 6px;
+    gap: 8px 18px;
   }
   .wb-quota-grp {
-    display: flex; flex-direction: column; gap: 4px;
-    padding: 5px 7px; border-radius: 7px;
-    background: rgba(128, 128, 145, 0.05);
-    border: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 3px;
+    padding: 0; border-radius: 0;
+    background: transparent;
+    border: none;
   }
   .wb-quota-grp-hd {
     display: flex; align-items: center; justify-content: space-between; gap: 6px;
-    font-size: 11px; font-weight: 700; color: var(--text);
+    font-size: 10.5px; font-weight: 700; letter-spacing: 0.03em; color: var(--text-2);
   }
   .wb-quota-row {
     display: flex; align-items: center; gap: 6px; font-size: 10.5px; color: var(--text-2);
@@ -2903,16 +2947,8 @@
           <span>对话调试</span>
         </button>
       </div>
-      <!-- Left: Open Trigger Strip + Open Chat Canvas -->
+      <!-- Left: Open Chat Canvas (borderless, no top strip) -->
       <div class="wb-left">
-        <div class="wb-strip" style="justify-content:flex-end">
-          <div class="wb-meta-right">
-            <span id="stBrief" class="num mono">-</span>
-            <button id="btnCircuit" class="danger sm" style="display:none" onclick="clearCircuit()">熔断中 · 解除</button>
-            <button class="ghost sm" style="padding:3px 7px;font-size:12px" onclick="resetPlayground()">清空对话</button>
-          </div>
-        </div>
-
         <div id="chatBox" class="chat-stream">
           <div style="margin:auto;text-align:center;color:var(--text-3);font-size:13.5px" id="chatEmpty">
             发送消息测试当前人设与分段回复
@@ -2921,34 +2957,35 @@
 
         <div class="chat-composer">
           <input id="chatInput" placeholder="输入测试消息，Enter 发送..." onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendPlayground()}">
+          <button type="button" class="ghost sm" style="padding:4px 8px;font-size:12px" onclick="resetPlayground()" title="清空当前测试对话">清空对话</button>
           <button class="primary" id="btnSendChat" onclick="sendPlayground()">发送</button>
         </div>
       </div>
 
-      <!-- Right: Token Usage Monitor Panel + Real-Time SSE Log Stream -->
+      <!-- Right: Borderless Telemetry Token Usage + Real-Time SSE Log Stream -->
       <div class="wb-right">
         <div id="wbUsagePanel" class="wb-usage-panel">
           <div class="wb-usage-hd">
             <div class="wb-usage-hd-left">
-              <span class="wb-usage-title">Token 用量</span>
+              <span class="wb-usage-title">Token</span>
               <span id="wbUsageLatestBadge" class="wb-usage-pill">等待首次推理</span>
               <span id="wbUsageModelPill" class="wb-usage-pill mono" style="display:none">-</span>
               <span id="wbUsageTimeMeta" class="mono" style="font-size:11px;color:var(--text-3)"></span>
             </div>
-            <div style="display:inline-flex;align-items:center;gap:5px;flex-shrink:0">
-              <button type="button" class="primary sm" style="padding:3.5px 9px;font-size:11.5px" onclick="openUsageModal()">用量详览</button>
-              <button type="button" class="ghost sm" style="padding:3px 6px;font-size:11.5px" onclick="loadUsageSummary()" title="刷新 Token 用量">刷新</button>
-              <button type="button" class="ghost sm" id="btnToggleWbUsage" style="padding:3px 6px;font-size:11.5px" onclick="toggleWbUsagePanel()" title="折叠/展开面板">收起</button>
+            <div style="display:inline-flex;align-items:center;gap:4px;flex-shrink:0">
+              <button type="button" class="ghost sm" style="padding:2px 6px;font-size:11.5px;color:var(--text-strong)" onclick="openUsageModal()">详览 ↗</button>
+              <button type="button" class="ghost sm" style="padding:2px 6px;font-size:11.5px" onclick="loadUsageSummary()" title="刷新 Token 用量">刷新</button>
+              <button type="button" class="ghost sm" id="btnToggleWbUsage" style="padding:2px 6px;font-size:11.5px" onclick="toggleWbUsagePanel()" title="折叠/展开面板">收起</button>
             </div>
           </div>
           <div class="wb-usage-body">
-            <!-- Account Remaining Quota & Reset Countdown -->
+            <!-- Account Remaining Quota & Reset Countdown (borderless telemetry bars) -->
             <div id="wbQuotaBar" class="wb-quota-bar">
               <div class="wb-quota-top">
-                <span class="wb-quota-acct" id="wbQuotaAcct">账号额度检测中...</span>
+                <span class="wb-quota-acct" id="wbQuotaAcct">检测额度...</span>
                 <div style="display:inline-flex;align-items:center;gap:6px">
                   <span class="mono" id="wbQuotaStatus" style="font-size:10px;color:var(--text-3)"></span>
-                  <button type="button" class="ghost sm" id="btnRefreshQuota" style="padding:1px 6px;font-size:10.5px" onclick="loadAccountQuota(true)" title="实时重新查询 agy /usage 额度">刷新额度</button>
+                  <button type="button" class="ghost sm" id="btnRefreshQuota" style="padding:1px 5px;font-size:10.5px" onclick="loadAccountQuota(true)" title="实时重新查询 agy /usage 额度">刷新额度</button>
                 </div>
               </div>
               <div id="wbQuotaGroups" class="wb-quota-groups"></div>
@@ -2956,45 +2993,45 @@
 
             <div class="wb-usage-grid">
               <div class="wb-u-stat accent">
-                <span class="wb-u-k">最近一次总消耗</span>
+                <span class="wb-u-k">本次</span>
                 <span class="wb-u-v" id="wbU_total">-</span>
-                <span class="wb-u-sub" id="wbU_dur">总耗时 -</span>
+                <span class="wb-u-sub" id="wbU_dur">-</span>
               </div>
               <div class="wb-u-stat">
-                <span class="wb-u-k">输入 Token</span>
+                <span class="wb-u-k">输入</span>
                 <span class="wb-u-v" id="wbU_in">-</span>
               </div>
               <div class="wb-u-stat">
-                <span class="wb-u-k">输出 Token</span>
+                <span class="wb-u-k">输出</span>
                 <span class="wb-u-v" id="wbU_out">-</span>
                 <span class="wb-u-sub" id="wbU_think_tok"></span>
               </div>
               <div class="wb-u-stat">
-                <span class="wb-u-k">缓存输入 Token</span>
+                <span class="wb-u-k">缓存</span>
                 <span class="wb-u-v" id="wbU_cache">-</span>
               </div>
               <div class="wb-u-stat">
-                <span class="wb-u-k">缓存命中率</span>
+                <span class="wb-u-k">命中率</span>
                 <span class="wb-u-v ok" id="wbU_hit">-</span>
               </div>
               <div class="wb-u-stat">
-                <span class="wb-u-k">首字 (TTFT)</span>
+                <span class="wb-u-k">TTFT</span>
                 <span class="wb-u-v" id="wbU_ttft">-</span>
               </div>
               <div class="wb-u-stat">
-                <span class="wb-u-k">思考时间</span>
+                <span class="wb-u-k">思考</span>
                 <span class="wb-u-v" id="wbU_think">-</span>
               </div>
               <div class="wb-u-stat">
-                <span class="wb-u-k">Token 速度</span>
+                <span class="wb-u-k">速度</span>
                 <span class="wb-u-v" id="wbU_tps">-</span>
               </div>
             </div>
             <div class="wb-usage-foot">
-              <span class="mono" id="wbU_ctx" style="font-size:11px;color:var(--text-2)">上下文 - · 轮数 -</span>
-              <div style="display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap">
-                <span class="wb-usage-foot-chip mono" id="wbU_sess_total" onclick="openUsageModalForLatestSession()" title="点击查看该会话全部历史与明细">该会话累计 -</span>
-                <span class="wb-usage-foot-chip mono" id="wbU_all_total" onclick="openUsageModal('all')" title="点击查看全部总使用情况">总计 -</span>
+              <span class="mono" id="wbU_ctx" style="font-size:11px;color:var(--text-3)">-</span>
+              <div style="display:inline-flex;align-items:center;gap:10px;flex-wrap:wrap">
+                <span class="wb-usage-foot-chip mono" id="wbU_sess_total" onclick="openUsageModalForLatestSession()" title="点击查看该会话全部历史与明细">会话 -</span>
+                <span class="wb-usage-foot-chip mono" id="wbU_all_total" onclick="openUsageModal('all')" title="点击查看全部总使用情况">全局 -</span>
               </div>
             </div>
           </div>
@@ -3003,6 +3040,8 @@
         <div class="term-hd">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap">
             <span class="term-title"><span id="sseDot" class="status-dot"></span>日志</span>
+            <span id="stBrief" class="term-uptime num">-</span>
+            <button id="btnCircuit" class="danger sm" style="display:none" onclick="clearCircuit()">熔断中 · 解除</button>
             <div class="term-pills sh-container" id="levelPills">
               <button class="term-pill active" onclick="setLogLevel('ALL', this)">全部</button>
               <button class="term-pill" onclick="setLogLevel('INFO', this)">INFO</button>
@@ -5127,7 +5166,7 @@ const MatrixBG = (() => {
 
   function initPolyhedra() {
     polyhedra.length = 0;
-    const count = Math.max(36, Math.min(72, Math.floor((W * H) / 26000)));
+    const count = Math.max(130, Math.min(240, Math.floor((W * H) / 7200)));
     for (let i = 0; i < count; i++) {
       const tpl = POLY_TEMPLATES[Math.floor(Math.random() * POLY_TEMPLATES.length)];
       const depth = 0.45 + Math.random() * 0.55; // parallax layer
@@ -5137,17 +5176,17 @@ const MatrixBG = (() => {
         y: Math.random() * (H + 60) - 30,
         ox: 0, oy: 0,                       // cursor-driven displacement offset
         ovx: 0, ovy: 0,                     // cursor-driven offset velocity
-        size: (6.5 + Math.random() * 9.0) * (0.78 + depth * 0.32), // very small polyhedra
-        riseSpeed: (10 + Math.random() * 16) * (0.65 + depth * 0.55), // slow anti-gravity rise
-        swayAmp: 6 + Math.random() * 14,
+        size: (2.2 + Math.random() * 2.9) * (0.76 + depth * 0.34), // micro wireframe polyhedra
+        riseSpeed: (8 + Math.random() * 14) * (0.65 + depth * 0.55), // slow anti-gravity rise
+        swayAmp: 5 + Math.random() * 12,
         swayFreq: 0.35 + Math.random() * 0.55,
         phase: Math.random() * Math.PI * 2,
         rx: Math.random() * Math.PI * 2,
         ry: Math.random() * Math.PI * 2,
         rz: Math.random() * Math.PI * 2,
-        vrx: (Math.random() - 0.5) * 0.42,
-        vry: (Math.random() - 0.5) * 0.48,
-        vrz: (Math.random() - 0.5) * 0.28,
+        vrx: (Math.random() - 0.5) * 0.48,
+        vry: (Math.random() - 0.5) * 0.54,
+        vrz: (Math.random() - 0.5) * 0.32,
         spinBoost: 0,
         excite: 0,
         depth,
@@ -5547,9 +5586,9 @@ const MatrixBG = (() => {
         const depthFactor = 0.58 + (zAvg + 1) * 0.24; // back edges softer, front edges crisper
         const alpha = Math.min(0.76, baseAlpha * depthFactor);
         // Cool light-gray skeleton -> sharpens to refined slate-gray on cursor wake
-        const shade = Math.round(146 - p.excite * 58);
+        const shade = Math.round(142 - p.excite * 62);
         ctx.strokeStyle = `rgba(${shade}, ${shade + 5}, ${shade + 16}, ${alpha.toFixed(3)})`;
-        ctx.lineWidth = (0.78 + p.depth * 0.28 + p.excite * 0.35) * (zAvg > 0 ? 1.06 : 0.86);
+        ctx.lineWidth = (0.62 + p.depth * 0.20 + p.excite * 0.26) * (zAvg > 0 ? 1.05 : 0.85);
         ctx.beginPath();
         ctx.moveTo(a[0], a[1]);
         ctx.lineTo(b[0], b[1]);
@@ -12330,31 +12369,31 @@ function renderWbUsagePanel() {
     }
   };
   setTxt('wbU_total', fmtTokShort(latest.total_tokens), `精确总消耗: ${fmtTokExact(latest.total_tokens)} tok`);
-  setTxt('wbU_dur', `总耗时 ${fmtSec(latest.duration_seconds)}`);
+  setTxt('wbU_dur', fmtSec(latest.duration_seconds));
   setTxt('wbU_in', fmtTokExact(latest.input_tokens), `未命中缓存的新增输入: ${fmtTokExact(latest.input_tokens)} tok`);
   setTxt('wbU_out', fmtTokExact(latest.output_tokens), `本轮输出: ${fmtTokExact(latest.output_tokens)} tok${latest.thinking_tokens > 0 ? ' (含思考 ' + fmtTokExact(latest.thinking_tokens) + ' tok)' : ''}`);
-  setTxt('wbU_think_tok', latest.thinking_tokens > 0 ? `含思考 ${fmtTokShort(latest.thinking_tokens)}` : '');
+  setTxt('wbU_think_tok', latest.thinking_tokens > 0 ? `思考 ${fmtTokShort(latest.thinking_tokens)}` : '');
   setTxt('wbU_cache', fmtTokExact(latest.cache_read_tokens), `缓存输入: ${fmtTokExact(latest.cache_read_tokens)} tok`);
   setTxt('wbU_hit', fmtRate(latest.cache_hit_rate), `缓存命中率 = 缓存输入 / (输入 + 缓存输入)`);
   setTxt('wbU_ttft', fmtSec(latest.ttft_seconds), `首字响应延迟 (TTFT): ${latest.ttft_seconds}s`);
   setTxt('wbU_think', fmtSec(latest.thinking_seconds), `思考时长: ${latest.thinking_seconds}s`);
   setTxt('wbU_tps', fmtTps(latest.tokens_per_second), `输出速率: ${latest.tokens_per_second} tok/s`);
 
-  const ctxMsgTxt = latest.context_messages > 0 ? `${latest.context_messages} 条` : '-';
-  const ctxTokTxt = latest.context_tokens > 0 ? `${fmtTokShort(latest.context_tokens)} tok` : '-';
-  setTxt('wbU_ctx', `上下文 ${ctxMsgTxt} / ${ctxTokTxt} · 第 ${latest.turn_index || 1} 轮`);
+  const ctxMsgTxt = latest.context_messages > 0 ? `${latest.context_messages}条` : '-';
+  const ctxTokTxt = latest.context_tokens > 0 ? fmtTokShort(latest.context_tokens) : '-';
+  setTxt('wbU_ctx', `${ctxMsgTxt} · ${ctxTokTxt} · #${latest.turn_index || 1}`);
 
   if (latestSess) {
     setTxt(
       'wbU_sess_total',
-      `该会话总计 ${fmtTokShort(latestSess.total_tokens)} (${latestSess.requests}次)`,
-      `${fmtSessionDisplay(latestSess)} 累计消耗 ${fmtTokExact(latestSess.total_tokens)} tok（输入 ${fmtTokExact(latestSess.input_tokens)} / 缓存 ${fmtTokExact(latestSess.cache_read_tokens)} / 输出 ${fmtTokExact(latestSess.output_tokens)}）`
+      `会话 ${fmtTokShort(latestSess.total_tokens)}`,
+      `${fmtSessionDisplay(latestSess)} 累计消耗 ${fmtTokExact(latestSess.total_tokens)} tok (${latestSess.requests}次)`
     );
   }
   if (overall) {
     setTxt(
       'wbU_all_total',
-      `全局总计 ${fmtTokShort(overall.total_tokens)} (${overall.requests}次)`,
+      `全局 ${fmtTokShort(overall.total_tokens)}`,
       `全部会话累计 ${fmtTokExact(overall.total_tokens)} tok，共 ${overall.requests} 次请求`
     );
   }
@@ -12805,23 +12844,22 @@ function renderAccountQuota() {
 
   acctEl.textContent = q.account || '当前已登录账号';
   acctEl.title = `当前登录账号: ${q.account || '-'}`;
-  if (stEl && q.fetched_at) {
-    const d = new Date(q.fetched_at * 1000);
-    const p = x => String(x).padStart(2, '0');
-    stEl.textContent = `更新于 ${p(d.getHours())}:${p(d.getMinutes())}`;
+  if (stEl) {
+    stEl.textContent = '';
   }
 
   const renderRow = (lbl, bucket) => {
     if (!bucket || bucket.remaining_pct == null) return '';
     const pct = Math.max(0, Math.min(100, Number(bucket.remaining_pct)));
     const barCls = pct <= 15 ? 'low' : (pct <= 40 ? 'warn' : '');
-    const rstTxt = fmtResetCountdown(bucket.reset_at, bucket.status_text || '');
+    const rawRst = fmtResetCountdown(bucket.reset_at, bucket.status_text || '');
+    const rstTxt = (pct >= 99.9 && (!bucket.reset_at || rawRst === '充足')) ? '' : rawRst;
     return `
       <div class="wb-quota-row">
         <span class="wb-quota-lbl">${lbl}</span>
         <div class="wb-quota-track"><div class="wb-quota-fill ${barCls}" style="width:${pct.toFixed(1)}%"></div></div>
         <span class="wb-quota-pct">${pct.toFixed(1)}%</span>
-        <span class="wb-quota-rst" data-reset-at="${bucket.reset_at || 0}" data-fallback="${esc(bucket.status_text || '')}">${esc(rstTxt)}</span>
+        ${rstTxt ? `<span class="wb-quota-rst" data-reset-at="${bucket.reset_at || 0}" data-fallback="${esc(bucket.status_text || '')}">${esc(rstTxt)}</span>` : ''}
       </div>
     `;
   };
