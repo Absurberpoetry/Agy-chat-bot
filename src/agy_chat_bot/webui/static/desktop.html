@@ -8,8 +8,8 @@
 <link rel="stylesheet" href="https://fonts.loli.net/css2?family=Google+Sans:wght@400;500;600;700&family=Google+Sans+Code:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap">
 <style>
   :root, [data-theme="dark"] {
-    --font-sans: "Google Sans", "Noto Sans SC", "Microsoft YaHei UI", sans-serif;
-    --font-mono: "Google Sans Code", "Google Sans", "Cascadia Mono", "Consolas", monospace;
+    --font-sans: "Google Sans", "Noto Sans SC", "Noto Sans CJK SC", "Microsoft YaHei UI", "WenQuanYi Micro Hei", sans-serif;
+    --font-mono: "Google Sans Code", "Google Sans", "Cascadia Mono", "Noto Sans Mono CJK SC", "Consolas", monospace;
     /* Pure obsidian top (~60%) smoothly transitioning to rich sapphire-blue only near bottom */
     --bg-canvas: linear-gradient(180deg, #000000 0%, #000000 54%, #03091a 78%, #071942 93%, #0d2b6b 100%);
     --deck-bg: rgba(11, 16, 30, 0.88);
@@ -117,6 +117,10 @@
   }
 
   /* Full-stage container: base pure white Day sky + smoothly crossfading Night obsidian-sapphire sky */
+  [data-platform="posix"] html,
+  [data-platform="posix"] body {
+    background: transparent;
+  }
   .stage {
     position: relative;
     height: 100vh;
@@ -126,6 +130,9 @@
     flex-direction: column;
     gap: 14px;
     overflow: hidden;
+  }
+  [data-platform="posix"] .stage {
+    border-radius: 18px;
   }
   .stage-night-bg {
     position: absolute;
@@ -543,6 +550,31 @@
     user-select: none;
     z-index: 50;
   }
+  /* Cross-platform close confirmation overlay (used on Linux/macOS; Windows uses native MessageBoxW) */
+  .close-modal-bg {
+    position: fixed;
+    inset: 0;
+    z-index: 9000;
+    display: none;
+    align-items: center;
+    justify-content: center;
+    background: rgba(2, 6, 18, 0.56);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+  }
+  .close-modal-bg.open { display: flex; }
+  .close-modal-card {
+    width: min(380px, 88vw);
+    border-radius: 16px;
+    padding: 20px 22px 18px;
+    background: var(--deck-bg);
+    border: 1px solid var(--deck-border);
+    box-shadow: var(--deck-shadow);
+    color: var(--text);
+  }
+  .close-modal-card h3 { font-size: 15.5px; font-weight: 600; color: var(--text-strong); margin-bottom: 8px; }
+  .close-modal-card p { font-size: 13px; color: var(--text-2); line-height: 1.65; margin-bottom: 16px; }
+  .close-modal-actions { display: flex; justify-content: flex-end; gap: 8px; }
 </style>
 </head>
 <body>
@@ -649,6 +681,16 @@
     </div>
   </main>
   <div id="resizeGrip" class="resize-grip" title="拖动调整窗口大小"></div>
+  <div id="closeModal" class="close-modal-bg" onclick="if(event.target===this)hideCloseModal()">
+    <div class="close-modal-card" role="dialog" aria-modal="true" aria-labelledby="closeModalTitle">
+      <h3 id="closeModalTitle">确认关闭 Agy Chat Bot</h3>
+      <p>点击「停止并退出」将安全停止机器人与 WebUI 并关闭窗口；点击「取消」保持运行。</p>
+      <div class="close-modal-actions">
+        <button class="btn" onclick="hideCloseModal()">取消</button>
+        <button class="btn" style="border-color:rgba(239,68,68,0.45);color:#f87171" onclick="confirmPosixClose()">停止并退出</button>
+      </div>
+    </div>
+  </div>
 </div>
 
 <script>
@@ -1027,13 +1069,20 @@ function toggleTheme() {
   if (bridge) bridge.set_theme(next);
 }
 
+window._desktopPlatform = 'win';
 function openWebUI() { const b = api(); if (b) b.open_webui(); }
 function openLogDir() { const b = api(); if (b) b.open_log_dir(); }
-function requestClose() { const b = api(); if (b) b.request_close(); }
+function showCloseModal() { const el = document.getElementById('closeModal'); if (el) el.classList.add('open'); }
+function hideCloseModal() { const el = document.getElementById('closeModal'); if (el) el.classList.remove('open'); }
+function confirmPosixClose() { hideCloseModal(); const b = api(); if (b && b.confirm_close) b.confirm_close(); else if (b) b.request_close(); }
+function requestClose() {
+  if (window._desktopPlatform === 'posix') { showCloseModal(); return; }
+  const b = api(); if (b) b.request_close();
+}
 function minWin() { const b = api(); if (b) b.minimize_window(); }
 function toggleMax() { const b = api(); if (b) b.toggle_maximize(); }
 
-// Smooth physical-pixel frameless drag + automatic Left/Right/Top half-screen edge snap!
+// Smooth cross-platform frameless drag + resize (Win32 physical-pixel on Windows, pywebview move/resize on Ubuntu/macOS)
 (function initWindowDragAndResize() {
   const bar = document.getElementById('heroDragBar');
   const grip = document.getElementById('resizeGrip');
@@ -1044,16 +1093,22 @@ function toggleMax() { const b = api(); if (b) b.toggle_maximize(); }
     let inFlight = false;
     let pendingMove = false;
     let dragSeq = 0;
+    let posixMode = false;
+    let startSX = 0, startSY = 0, winX = 0, winY = 0, lastSX = 0, lastSY = 0;
 
     async function pumpDragMove() {
       if (!dragging || !dragReady) return;
       if (inFlight) { pendingMove = true; return; }
       const b = api();
-      if (!b || !b.drag_move) return;
+      if (!b) return;
       inFlight = true;
       pendingMove = false;
       try {
-        await b.drag_move();
+        if (posixMode) {
+          if (b.move_window) await b.move_window(Math.round(winX + (lastSX - startSX)), Math.round(winY + (lastSY - startSY)));
+        } else {
+          if (b.drag_move) await b.drag_move();
+        }
       } catch (_) {}
       inFlight = false;
       if (dragging && dragReady && pendingMove) {
@@ -1072,14 +1127,14 @@ function toggleMax() { const b = api(); if (b) b.toggle_maximize(); }
         try { bar.releasePointerCapture(ev.pointerId); } catch (_) {}
       }
       const b = api();
-      if (b && b.end_drag) b.end_drag();
+      if (!posixMode && b && b.end_drag) b.end_drag();
     }
 
     bar.addEventListener('pointerdown', async (ev) => {
       if (ev.button !== 0) return;
       if (ev.target.closest('button, a, input')) return;
       const b = api();
-      if (!b || !b.begin_drag) return;
+      if (!b) return;
       ev.preventDefault();
       try { bar.setPointerCapture(ev.pointerId); } catch (_) {}
       const seq = ++dragSeq;
@@ -1087,10 +1142,21 @@ function toggleMax() { const b = api(); if (b) b.toggle_maximize(); }
       dragReady = false;
       inFlight = false;
       pendingMove = false;
+      posixMode = (window._desktopPlatform !== 'win');
+      startSX = lastSX = ev.screenX;
+      startSY = lastSY = ev.screenY;
       try {
-        const ok = await b.begin_drag();
-        if (!ok || !dragging || seq !== dragSeq) return;
-        dragReady = true;
+        if (posixMode) {
+          const rc = b.get_window_rect ? await b.get_window_rect() : null;
+          if (!rc || !dragging || seq !== dragSeq) return;
+          winX = rc.x; winY = rc.y;
+          dragReady = true;
+        } else {
+          if (!b.begin_drag) return;
+          const ok = await b.begin_drag();
+          if (!ok || !dragging || seq !== dragSeq) return;
+          dragReady = true;
+        }
         if (pendingMove) {
           pendingMove = false;
           pumpDragMove();
@@ -1101,8 +1167,10 @@ function toggleMax() { const b = api(); if (b) b.toggle_maximize(); }
       }
     });
 
-    bar.addEventListener('pointermove', () => {
+    bar.addEventListener('pointermove', (ev) => {
       if (!dragging) return;
+      lastSX = ev.screenX;
+      lastSY = ev.screenY;
       if (!dragReady) { pendingMove = true; return; }
       pumpDragMove();
     });
@@ -1118,16 +1186,22 @@ function toggleMax() { const b = api(); if (b) b.toggle_maximize(); }
     let inFlight = false;
     let pendingResize = false;
     let resizeSeq = 0;
+    let posixMode = false;
+    let startSX = 0, startSY = 0, startW = 1080, startH = 700, lastSX = 0, lastSY = 0;
 
     async function pumpResizeMove() {
       if (!resizing || !resizeReady) return;
       if (inFlight) { pendingResize = true; return; }
       const b = api();
-      if (!b || !b.resize_move) return;
+      if (!b) return;
       inFlight = true;
       pendingResize = false;
       try {
-        await b.resize_move();
+        if (posixMode) {
+          if (b.resize_window) await b.resize_window(Math.max(760, Math.round(startW + (lastSX - startSX))), Math.max(520, Math.round(startH + (lastSY - startSY))));
+        } else {
+          if (b.resize_move) await b.resize_move();
+        }
       } catch (_) {}
       inFlight = false;
       if (resizing && resizeReady && pendingResize) {
@@ -1146,13 +1220,13 @@ function toggleMax() { const b = api(); if (b) b.toggle_maximize(); }
         try { grip.releasePointerCapture(ev.pointerId); } catch (_) {}
       }
       const b = api();
-      if (b && b.end_resize) b.end_resize();
+      if (!posixMode && b && b.end_resize) b.end_resize();
     }
 
     grip.addEventListener('pointerdown', async (ev) => {
       if (ev.button !== 0) return;
       const b = api();
-      if (!b || !b.begin_resize) return;
+      if (!b) return;
       ev.preventDefault();
       try { grip.setPointerCapture(ev.pointerId); } catch (_) {}
       const seq = ++resizeSeq;
@@ -1160,10 +1234,21 @@ function toggleMax() { const b = api(); if (b) b.toggle_maximize(); }
       resizeReady = false;
       inFlight = false;
       pendingResize = false;
+      posixMode = (window._desktopPlatform !== 'win');
+      startSX = lastSX = ev.screenX;
+      startSY = lastSY = ev.screenY;
       try {
-        const ok = await b.begin_resize();
-        if (!ok || !resizing || seq !== resizeSeq) return;
-        resizeReady = true;
+        if (posixMode) {
+          const rc = b.get_window_rect ? await b.get_window_rect() : null;
+          if (!rc || !resizing || seq !== resizeSeq) return;
+          startW = rc.w; startH = rc.h;
+          resizeReady = true;
+        } else {
+          if (!b.begin_resize) return;
+          const ok = await b.begin_resize();
+          if (!ok || !resizing || seq !== resizeSeq) return;
+          resizeReady = true;
+        }
         if (pendingResize) {
           pendingResize = false;
           pumpResizeMove();
@@ -1174,8 +1259,10 @@ function toggleMax() { const b = api(); if (b) b.toggle_maximize(); }
       }
     });
 
-    grip.addEventListener('pointermove', () => {
+    grip.addEventListener('pointermove', (ev) => {
       if (!resizing) return;
+      lastSX = ev.screenX;
+      lastSY = ev.screenY;
       if (!resizeReady) { pendingResize = true; return; }
       pumpResizeMove();
     });
@@ -1304,6 +1391,10 @@ async function boot() {
   _booted = true;
   try {
     const init = await b.get_init();
+    if (init && init.platform) {
+      window._desktopPlatform = init.platform;
+      document.documentElement.setAttribute('data-platform', init.platform);
+    }
     if (init && init.theme) {
       document.documentElement.setAttribute('data-theme', init.theme);
       syncThemeVisuals();

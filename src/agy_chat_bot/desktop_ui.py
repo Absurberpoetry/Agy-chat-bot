@@ -2094,6 +2094,9 @@ class _WebViewBridge:
     def request_close(self) -> None:
         self._owner._api_request_close()
 
+    def confirm_close(self) -> None:
+        self._owner._api_confirm_close()
+
     def minimize_window(self) -> None:
         self._owner._api_minimize()
 
@@ -2151,6 +2154,10 @@ class _WebViewDesktopApp:
         log_file_path: Path | None = None,
         on_request_stop: Callable[[], None] | None = None,
     ) -> None:
+        if os.name != "nt" and sys.platform.startswith("linux"):
+            if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+                raise RuntimeError("No DISPLAY/WAYLAND_DISPLAY detected on Linux; falling back to CLI mode")
+
         import webview  # type: ignore[import-not-found]
 
         self._webview = webview
@@ -2341,6 +2348,14 @@ class _WebViewDesktopApp:
                             "w": int(rc.right - rc.left),
                             "h": int(rc.bottom - rc.top),
                         }
+        if self._window is not None:
+            with contextlib.suppress(Exception):
+                return {
+                    "x": int(getattr(self._window, "x", 100) or 0),
+                    "y": int(getattr(self._window, "y", 80) or 0),
+                    "w": int(getattr(self._window, "width", 1080) or 1080),
+                    "h": int(getattr(self._window, "height", 700) or 700),
+                }
         return {"x": 100, "y": 80, "w": 1080, "h": 700}
 
     def _api_move_window(self, x: int, y: int) -> None:
@@ -2546,7 +2561,13 @@ class _WebViewDesktopApp:
                     return
         if self._window is not None:
             with contextlib.suppress(Exception):
-                self._window.maximize()
+                if self._is_workarea_max:
+                    self._is_workarea_max = False
+                    if hasattr(self._window, "restore"):
+                        self._window.restore()
+                else:
+                    self._is_workarea_max = True
+                    self._window.maximize()
 
     def _api_get_init(self) -> dict[str, Any]:
         # WebView2 child HWNDs are guaranteed to exist once JS invokes get_init()
@@ -2556,6 +2577,7 @@ class _WebViewDesktopApp:
             "theme": self._theme_mode,
             "webui_url": self._webui_url,
             "log_path": log_hint,
+            "platform": "win" if os.name == "nt" else "posix",
         }
 
     def _api_get_status(self) -> dict[str, Any]:
@@ -2614,6 +2636,14 @@ class _WebViewDesktopApp:
         target = self._log_file_path.parent if self._log_file_path else self._work_dir
         _open_path_in_os(target)
 
+    def _api_confirm_close(self) -> None:
+        if self._on_request_stop is not None:
+            with contextlib.suppress(Exception):
+                self._on_request_stop()
+        if self._window is not None:
+            with contextlib.suppress(Exception):
+                self._window.destroy()
+
     def _api_request_close(self) -> None:
         if os.name == "nt":
             # Native Windows Yes/No confirmation (MB_YESNO=4 | MB_ICONQUESTION=0x20)
@@ -2626,17 +2656,13 @@ class _WebViewDesktopApp:
             )
             if res != 6:  # IDYES = 6
                 return
-        if self._on_request_stop is not None:
-            with contextlib.suppress(Exception):
-                self._on_request_stop()
-        if self._window is not None:
-            with contextlib.suppress(Exception):
-                self._window.destroy()
+        self._api_confirm_close()
 
     def run(self) -> None:
         _enable_windows_dpi_awareness()
         bridge = _WebViewBridge(self)
         bg = "#000000" if self._theme_mode == "dark" else "#FFFFFF"
+        is_win = os.name == "nt"
         self._window = self._webview.create_window(
             self.WINDOW_TITLE,
             html=self._html,
@@ -2646,21 +2672,23 @@ class _WebViewDesktopApp:
             min_size=(760, 520),
             frameless=True,
             shadow=False,
+            transparent=(not is_win),
             easy_drag=False,
             background_color=bg,
         )
-        with contextlib.suppress(Exception):
-            self._window.events.resized += self._on_window_resized
-            self._window.events.shown += lambda: self._sync_native_titlebar()
-            self._window.events.loaded += lambda: self._sync_native_titlebar()
+        if is_win:
+            with contextlib.suppress(Exception):
+                self._window.events.resized += self._on_window_resized
+                self._window.events.shown += lambda: self._sync_native_titlebar()
+                self._window.events.loaded += lambda: self._sync_native_titlebar()
 
-        def _on_shown() -> None:
-            for delay in (0.15, 0.5, 1.2, 2.5, 4.5):
-                time.sleep(delay)
-                self._sync_native_titlebar()
+            def _on_shown() -> None:
+                for delay in (0.15, 0.5, 1.2, 2.5, 4.5):
+                    time.sleep(delay)
+                    self._sync_native_titlebar()
 
-        threading.Thread(target=_on_shown, daemon=True).start()
-        gui_backend = "edgechromium" if os.name == "nt" else None
+            threading.Thread(target=_on_shown, daemon=True).start()
+        gui_backend = "edgechromium" if is_win else None
         self._webview.start(gui=gui_backend, debug=False)
 
 
