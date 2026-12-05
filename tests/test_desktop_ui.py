@@ -109,6 +109,16 @@ class DesktopUiHelpersTest(unittest.TestCase):
                 filtered = win._log_text.get("1.0", "end")
                 self.assertNotIn("Web 管理端已启动", filtered)
                 self.assertIn("调用超时重试", filtered)
+
+                # Native OS window frame (no overrideredirect/SetWindowRgn) + live Day/Night toggle
+                self.assertFalse(win._frameless)
+                self.assertEqual(win._theme_mode, "light")
+                win.toggle_theme()
+                self.assertEqual(win._theme_mode, "dark")
+                self.assertEqual(win._log_text.cget("bg"), "#15171d")
+                win.toggle_theme()
+                self.assertEqual(win._theme_mode, "light")
+                self.assertEqual(win._log_text.cget("bg"), "#ffffff")
             finally:
                 win._closing = True
                 win.root.destroy()

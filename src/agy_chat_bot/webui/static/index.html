@@ -64,45 +64,45 @@
   }
 
   [data-theme="light"] {
-    --bg: #F7F7F9;
-    --glass-1: rgba(255, 255, 255, 0.56);
-    --glass-1-border: rgba(226, 227, 234, 0.85);
-    --glass-2: rgba(255, 255, 255, 0.72);
-    --glass-2-border: rgba(218, 220, 228, 0.82);
-    --glass-2-shadow: 0 8px 26px rgba(15, 23, 42, 0.07);
-    --glass-3: rgba(255, 255, 255, 0.84);
-    --glass-3-border: rgba(212, 214, 224, 0.86);
-    --glass-3-shadow: 0 20px 52px rgba(15, 23, 42, 0.12);
+    --bg: #F5F6FA;
+    --glass-1: rgba(255, 255, 255, 0.72);
+    --glass-1-border: rgba(224, 227, 236, 0.92);
+    --glass-2: rgba(255, 255, 255, 0.86);
+    --glass-2-border: rgba(216, 220, 232, 0.92);
+    --glass-2-shadow: 0 8px 26px rgba(15, 23, 42, 0.06);
+    --glass-3: rgba(255, 255, 255, 0.96);
+    --glass-3-border: rgba(210, 214, 226, 0.94);
+    --glass-3-shadow: 0 20px 52px rgba(15, 23, 42, 0.11);
 
-    --border: rgba(226, 227, 234, 0.88);
-    --surface-btn: rgba(240, 241, 246, 0.78);
-    --surface-btn-border: rgba(224, 226, 234, 0.85);
-    --surface-btn-hover: rgba(232, 233, 240, 0.92);
-    --surface-btn-hover-border: rgba(208, 211, 222, 0.92);
-    --input-bg: rgba(255, 255, 255, 0.76);
-    --input-border: rgba(222, 224, 232, 0.9);
-    --input-focus-bg: rgba(255, 255, 255, 0.96);
-    --input-focus-border: rgba(180, 184, 198, 0.95);
+    --border: rgba(224, 227, 236, 0.94);
+    --surface-btn: rgba(242, 244, 249, 0.88);
+    --surface-btn-border: rgba(220, 224, 234, 0.92);
+    --surface-btn-hover: rgba(232, 235, 243, 0.96);
+    --surface-btn-hover-border: rgba(198, 204, 218, 0.96);
+    --input-bg: rgba(255, 255, 255, 0.88);
+    --input-border: rgba(218, 222, 234, 0.95);
+    --input-focus-bg: #FFFFFF;
+    --input-focus-border: rgba(148, 156, 176, 0.98);
 
-    --switch-off: rgba(210, 212, 222, 0.95);
-    --switch-on: #18181C;
+    --switch-off: rgba(206, 210, 222, 0.96);
+    --switch-on: #14161D;
     --switch-thumb-on: #FFFFFF;
-    --text: #18181C;
-    --text-strong: #09090B;
-    --text-2: #52525E;
-    --text-3: #858592;
-    --primary: #18181C;
+    --text: #161820;
+    --text-strong: #0B0D12;
+    --text-2: #4E5464;
+    --text-3: #838A9B;
+    --primary: #14161D;
     --primary-fg: #FFFFFF;
-    --primary-hover: #2B2B32;
-    --user-bubble: rgba(236, 237, 243, 0.78);
-    --user-bubble-border: rgba(220, 222, 232, 0.82);
-    --bot-bubble: rgba(255, 255, 255, 0.72);
-    --bot-bubble-border: rgba(228, 230, 238, 0.82);
-    --shared-bg: rgba(232, 234, 242, 0.68);
-    --shared-border: rgba(216, 219, 230, 0.65);
-    --shared-active-bg: rgba(224, 226, 236, 0.82);
-    --shared-active-border: rgba(208, 212, 224, 0.72);
-    --ok: #2B8A49;
+    --primary-hover: #282C38;
+    --user-bubble: rgba(235, 238, 246, 0.86);
+    --user-bubble-border: rgba(216, 220, 234, 0.9);
+    --bot-bubble: rgba(255, 255, 255, 0.86);
+    --bot-bubble-border: rgba(224, 227, 236, 0.92);
+    --shared-bg: rgba(232, 235, 244, 0.78);
+    --shared-border: rgba(214, 218, 230, 0.78);
+    --shared-active-bg: rgba(224, 228, 239, 0.92);
+    --shared-active-border: rgba(204, 209, 224, 0.84);
+    --ok: #238644;
     --warn: #A86A12;
     --err: #C43232;
     --err-soft: rgba(196, 50, 50, 0.09);
@@ -266,7 +266,19 @@
     display: flex; align-items: center; justify-content: space-between; gap: 16px;
     flex-shrink: 0; z-index: 20; position: relative;
   }
-  [data-theme="light"] .topbar { box-shadow: 0 4px 18px rgba(15, 23, 42, 0.04); }
+  /* Day mode: crisp solid topbar with NO frosted glass / blur */
+  [data-theme="light"] .topbar {
+    background: #FFFFFF;
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    border-bottom: 1px solid #E5E7EF;
+    box-shadow: 0 1px 0 rgba(15, 23, 42, 0.03), 0 4px 16px rgba(15, 23, 42, 0.035);
+  }
+  [data-theme="light"] .topbar .sh-hl,
+  [data-theme="light"] .topbar .sh-active-hl {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
   .top-left { display: flex; align-items: center; gap: 9px; min-width: 0; cursor: default; }
   .brand-title { font-size: 15px; font-weight: 700; color: var(--text-strong); white-space: nowrap; letter-spacing: -0.01em; }
 
@@ -1586,6 +1598,20 @@
     transform: translateY(-50%) scale(0.86);
   }
   .ag-flank svg { width: 164px; height: 220px; overflow: visible; color: var(--text); }
+  [data-theme="light"] .ag-flank {
+    opacity: 0.82;
+  }
+  [data-theme="light"] .ag-flank svg {
+    color: #2B3242;
+    filter: drop-shadow(0 2px 8px rgba(15, 23, 42, 0.06));
+  }
+  [data-theme="light"] .ag-flank-label {
+    color: #6B7280;
+    opacity: 0.9;
+  }
+  [data-theme="light"] .ag-flank-label strong {
+    color: #1F2430;
+  }
   .ag-flank-label {
     font-family: var(--font-mono);
     font-size: 9.5px;
@@ -2854,8 +2880,8 @@
   <div class="top-right sh-container" id="topActions">
     <span class="top-act top-model-text" id="topModelPill" onclick="switchView('settings', document.querySelector('[data-view=settings]'))" title="点击切换模型">-</span>
     <button class="top-act" onclick="resetSessions()" title="清空全部上下文记忆">清空会话</button>
-    <button class="top-act" onclick="toggleTheme()" title="切换明暗主题">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+    <button class="top-act" id="themeToggleBtn" onclick="toggleTheme()" title="切换日间/夜间主题">
+      <svg id="themeToggleIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
     </button>
     <button class="top-act" onclick="doLogout()" title="退出登录">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -5028,12 +5054,106 @@ const MatrixBG = (() => {
   let spinDir = new Float32Array(0);  // +1 or -1 subtle directional twist
   const waves = [];                   // click & autonomous pulse shockwaves
   const floaters = [];                // drifting micro-diamond constellation nodes
+  const polyhedra = [];               // Day-mode anti-gravity hollow wireframe polyhedra
+  const lightWaves = [];              // Day-mode buoyant click ripples
 
   let hasPrev = false;
   let prevX = 0, prevY = 0;
+  let ptrX = -9999, ptrY = -9999;     // live cursor position for Day-mode physics
+  let ptrVx = 0, ptrVy = 0;           // smoothed cursor velocity
   let elapsed = 0;
   let nextAutoPulse = 1.4;
   let lastTs = performance.now();
+
+  // ---- 3D Hollow Wireframe Polyhedra Templates (triangles, rhombuses, pentagons) ----
+  const POLY_TEMPLATES = (() => {
+    const norm = (verts) => verts.map(([x, y, z]) => {
+      const m = Math.hypot(x, y, z) || 1;
+      return [x / m, y / m, z / m];
+    });
+    // 1) Tetrahedron (4 triangles)
+    const tetra = {
+      v: norm([[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]]),
+      e: [[0,1],[0,2],[0,3],[1,2],[1,3],[2,3]],
+    };
+    // 2) Octahedron (8 triangles)
+    const octa = {
+      v: norm([[1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1]]),
+      e: [[0,2],[0,3],[0,4],[0,5],[1,2],[1,3],[1,4],[1,5],[2,4],[4,3],[3,5],[5,2]],
+    };
+    // 3) Elongated Diamond / Rhombic Bipyramid (diamond/rhombus silhouettes + triangles)
+    const diamond = {
+      v: norm([[0,1.45,0],[0,-1.45,0],[0.9,0,0],[0,0,0.9],[-0.9,0,0],[0,0,-0.9]]),
+      e: [[0,2],[0,3],[0,4],[0,5],[1,2],[1,3],[1,4],[1,5],[2,3],[3,4],[4,5],[5,2]],
+    };
+    // 4) Pentagonal Pyramid (1 pentagon + 5 triangles)
+    const pPyrV = [[0, 1.05, 0]];
+    const pPyrE = [];
+    for (let i = 0; i < 5; i++) {
+      const a = (i * Math.PI * 2) / 5;
+      pPyrV.push([Math.cos(a), -0.52, Math.sin(a)]);
+      pPyrE.push([0, i + 1], [i + 1, ((i + 1) % 5) + 1]);
+    }
+    const pentPyramid = { v: norm(pPyrV), e: pPyrE };
+    // 5) Pentagonal Antiprism (2 pentagons + 10 triangles)
+    const pAntiV = [];
+    const pAntiE = [];
+    for (let i = 0; i < 5; i++) {
+      const a1 = (i * Math.PI * 2) / 5;
+      const a2 = a1 + Math.PI / 5;
+      pAntiV.push([Math.cos(a1) * 0.92, 0.56, Math.sin(a1) * 0.92]);
+      pAntiV.push([Math.cos(a2) * 0.92, -0.56, Math.sin(a2) * 0.92]);
+    }
+    for (let i = 0; i < 5; i++) {
+      const t0 = i * 2, t1 = ((i + 1) % 5) * 2;
+      const b0 = i * 2 + 1, b1 = ((i + 1) % 5) * 2 + 1;
+      pAntiE.push([t0, t1], [b0, b1], [t0, b0], [t1, b0]);
+    }
+    const pentAntiprism = { v: norm(pAntiV), e: pAntiE };
+    // 6) Rhombic Dodecahedron (12 pure rhombus faces!)
+    const rdV = [
+      [1,0,0],[-1,0,0],[0,1,0],[0,-1,0],[0,0,1],[0,0,-1],
+      [0.5,0.5,0.5],[0.5,0.5,-0.5],[0.5,-0.5,0.5],[0.5,-0.5,-0.5],
+      [-0.5,0.5,0.5],[-0.5,0.5,-0.5],[-0.5,-0.5,0.5],[-0.5,-0.5,-0.5],
+    ];
+    const rdE = [];
+    for (let i = 6; i < 14; i++) {
+      const [cx, cy, cz] = rdV[i];
+      rdE.push([i, cx > 0 ? 0 : 1], [i, cy > 0 ? 2 : 3], [i, cz > 0 ? 4 : 5]);
+    }
+    const rhombicDodeca = { v: norm(rdV), e: rdE };
+    return [tetra, octa, diamond, pentPyramid, pentAntiprism, rhombicDodeca];
+  })();
+
+  function initPolyhedra() {
+    polyhedra.length = 0;
+    const count = Math.max(36, Math.min(72, Math.floor((W * H) / 26000)));
+    for (let i = 0; i < count; i++) {
+      const tpl = POLY_TEMPLATES[Math.floor(Math.random() * POLY_TEMPLATES.length)];
+      const depth = 0.45 + Math.random() * 0.55; // parallax layer
+      polyhedra.push({
+        tpl,
+        x: Math.random() * W,
+        y: Math.random() * (H + 60) - 30,
+        ox: 0, oy: 0,                       // cursor-driven displacement offset
+        ovx: 0, ovy: 0,                     // cursor-driven offset velocity
+        size: (6.5 + Math.random() * 9.0) * (0.78 + depth * 0.32), // very small polyhedra
+        riseSpeed: (10 + Math.random() * 16) * (0.65 + depth * 0.55), // slow anti-gravity rise
+        swayAmp: 6 + Math.random() * 14,
+        swayFreq: 0.35 + Math.random() * 0.55,
+        phase: Math.random() * Math.PI * 2,
+        rx: Math.random() * Math.PI * 2,
+        ry: Math.random() * Math.PI * 2,
+        rz: Math.random() * Math.PI * 2,
+        vrx: (Math.random() - 0.5) * 0.42,
+        vry: (Math.random() - 0.5) * 0.48,
+        vrz: (Math.random() - 0.5) * 0.28,
+        spinBoost: 0,
+        excite: 0,
+        depth,
+      });
+    }
+  }
 
   function getColors() {
     const light = document.documentElement.getAttribute('data-theme') === 'light';
@@ -5095,6 +5215,7 @@ const MatrixBG = (() => {
     energy = new Float32Array(cols * rows);
     spinDir = new Float32Array(cols * rows);
     initFloaters();
+    initPolyhedra();
     if (staticOnly) drawFrame(0);
   }
 
@@ -5129,11 +5250,14 @@ const MatrixBG = (() => {
     if (reducedMotion) return;
     const x = e.clientX, y = e.clientY;
     if (!hasPrev) {
-      prevX = x; prevY = y; hasPrev = true;
+      prevX = x; prevY = y; ptrX = x; ptrY = y; hasPrev = true;
       excitePoint(x, y, 108, 1.0, 1);
       return;
     }
     const dx = x - prevX, dy = y - prevY;
+    ptrX = x; ptrY = y;
+    ptrVx = ptrVx * 0.55 + Math.max(-42, Math.min(42, dx)) * 0.45;
+    ptrVy = ptrVy * 0.55 + Math.max(-42, Math.min(42, dy)) * 0.45;
     const dist = Math.hypot(dx, dy);
     const dirSign = (dx + dy * 0.5) >= 0 ? 1 : -1;
     const steps = Math.max(1, Math.min(10, Math.ceil(dist / 18)));
@@ -5147,10 +5271,15 @@ const MatrixBG = (() => {
   window.addEventListener('pointerdown', (e) => {
     if (reducedMotion) return;
     waves.push({ x: e.clientX, y: e.clientY, r: 10, maxR: 250, speed: 440, strength: 0.90, band: 34 });
+    lightWaves.push({ x: e.clientX, y: e.clientY, r: 6, maxR: 210, speed: 340, alpha: 0.42 });
     excitePoint(e.clientX, e.clientY, 118, 1.0, 1);
   }, { passive: true });
 
-  window.addEventListener('pointerleave', () => { hasPrev = false; });
+  window.addEventListener('pointerleave', () => {
+    hasPrev = false;
+    ptrX = -9999; ptrY = -9999;
+    ptrVx = 0; ptrVy = 0;
+  });
   window.addEventListener('resize', resize);
 
   function drawAuroraOrbs(t, col) {
@@ -5282,10 +5411,182 @@ const MatrixBG = (() => {
     ctx.restore();
   }
 
+  function drawLightPolyhedraFrame(dt) {
+    // Frame-rate-independent damping per motion-web skill: 1 - exp(-k * dt)
+    const dampVel = dt > 0 ? Math.exp(-3.8 * dt) : 1;
+    const dampPos = dt > 0 ? Math.exp(-2.4 * dt) : 1;
+    const dampSpin = dt > 0 ? Math.exp(-3.0 * dt) : 1;
+    const dampExcite = dt > 0 ? Math.exp(-4.2 * dt) : 1;
+    if (dt > 0) {
+      const pDecay = Math.exp(-9.0 * dt);
+      ptrVx *= pDecay;
+      ptrVy *= pDecay;
+    }
+
+    // Subtle click buoyant wave rings
+    for (let i = lightWaves.length - 1; i >= 0; i--) {
+      const w = lightWaves[i];
+      w.r += w.speed * dt;
+      if (w.r > w.maxR) { lightWaves.splice(i, 1); continue; }
+      const prog = 1 - w.r / w.maxR;
+      ctx.beginPath();
+      ctx.arc(w.x, w.y, w.r, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(148, 156, 174, ${(w.alpha * prog * 0.55).toFixed(3)})`;
+      ctx.lineWidth = 1;
+      ctx.stroke();
+    }
+
+    const activeNodes = [];
+    const ptrActive = ptrX > -500 && !reducedMotion;
+    const INTERACT_R = 165;
+
+    for (let i = 0; i < polyhedra.length; i++) {
+      const p = polyhedra[i];
+      if (!reducedMotion && dt > 0) {
+        // Slow anti-gravity upward drift
+        p.y -= p.riseSpeed * dt;
+        if (p.y < -28) {
+          p.y = H + 26 + Math.random() * 18;
+          p.x = Math.random() * W;
+          p.ox = 0; p.oy = 0; p.ovx = 0; p.ovy = 0;
+        }
+        // Cursor-driven magnetic repulsion + velocity vortex wake
+        const baseX = p.x + Math.sin(elapsed * p.swayFreq + p.phase) * p.swayAmp;
+        const curX = baseX + p.ox;
+        const curY = p.y + p.oy;
+
+        if (ptrActive) {
+          const dx = curX - ptrX;
+          const dy = curY - ptrY;
+          const dist = Math.hypot(dx, dy);
+          if (dist < INTERACT_R && dist > 0.5) {
+            const falloff = 1 - dist / INTERACT_R;
+            const smooth = falloff * falloff * (3 - 2 * falloff);
+            const nx = dx / dist, ny = dy / dist;
+            // Gentle radial repulsion + cursor-velocity swirl
+            const repel = 185 * smooth * dt;
+            p.ovx += (nx * repel) + ptrVx * smooth * 2.1 * dt;
+            p.ovy += (ny * repel) + ptrVy * smooth * 2.1 * dt - 22 * smooth * dt;
+            p.spinBoost = Math.min(3.4, p.spinBoost + smooth * 4.2 * dt);
+            p.excite = Math.max(p.excite, smooth);
+          }
+        }
+
+        // Click buoyant impulse
+        for (let wi = 0; wi < lightWaves.length; wi++) {
+          const w = lightWaves[wi];
+          const dx = curX - w.x;
+          const dy = curY - w.y;
+          const dist = Math.hypot(dx, dy);
+          if (Math.abs(dist - w.r) < 36 && dist > 1) {
+            const imp = (1 - Math.abs(dist - w.r) / 36) * 210 * dt;
+            p.ovx += (dx / dist) * imp;
+            p.ovy += (dy / dist) * imp - 40 * dt;
+            p.spinBoost = Math.min(3.6, p.spinBoost + 2.5 * dt);
+            p.excite = Math.max(p.excite, 0.85);
+          }
+        }
+
+        p.ox = (p.ox + p.ovx * dt) * dampPos;
+        p.oy = (p.oy + p.ovy * dt) * dampPos;
+        p.ovx *= dampVel;
+        p.ovy *= dampVel;
+
+        const spinMul = 1 + p.spinBoost;
+        p.rx += p.vrx * spinMul * dt;
+        p.ry += p.vry * spinMul * dt;
+        p.rz += p.vrz * spinMul * dt;
+        p.spinBoost *= dampSpin;
+        p.excite *= dampExcite;
+      }
+
+      const drawX = p.x + Math.sin(elapsed * p.swayFreq + p.phase) * p.swayAmp + p.ox;
+      const drawY = p.y + p.oy;
+
+      // Soft vertical edge fade so polyhedra emerge & vanish gracefully
+      const edgeFade = Math.min(1, Math.min(drawY + 24, H - drawY + 24) / 72);
+      if (edgeFade <= 0.01) continue;
+
+      if (p.excite > 0.14) {
+        activeNodes.push({ x: drawX, y: drawY, e: p.excite });
+      }
+
+      // 3D rotation matrix (Euler XYZ)
+      const cx = Math.cos(p.rx), sx = Math.sin(p.rx);
+      const cy = Math.cos(p.ry), sy = Math.sin(p.ry);
+      const cz = Math.cos(p.rz), sz = Math.sin(p.rz);
+      const verts = p.tpl.v;
+      const proj = new Array(verts.length);
+      const rScale = p.size * (1 + p.excite * 0.14);
+
+      for (let vi = 0; vi < verts.length; vi++) {
+        let [vx, vy, vz] = verts[vi];
+        // Rotate X
+        let y1 = vy * cx - vz * sx;
+        let z1 = vy * sx + vz * cx;
+        // Rotate Y
+        let x2 = vx * cy + z1 * sy;
+        let z2 = -vx * sy + z1 * cy;
+        // Rotate Z
+        let x3 = x2 * cz - y1 * sz;
+        let y3 = x2 * sz + y1 * cz;
+        // Subtle perspective projection
+        const persp = 3.2 / (3.2 - z2 * 0.65);
+        proj[vi] = [drawX + x3 * rScale * persp, drawY + y3 * rScale * persp, z2];
+      }
+
+      // Draw hollow light-gray wireframe edges (depth-shaded front vs back)
+      const baseAlpha = (0.20 + p.depth * 0.18 + p.excite * 0.30) * edgeFade;
+      const edges = p.tpl.e;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      for (let ei = 0; ei < edges.length; ei++) {
+        const a = proj[edges[ei][0]];
+        const b = proj[edges[ei][1]];
+        const zAvg = (a[2] + b[2]) * 0.5;
+        const depthFactor = 0.58 + (zAvg + 1) * 0.24; // back edges softer, front edges crisper
+        const alpha = Math.min(0.76, baseAlpha * depthFactor);
+        // Cool light-gray skeleton -> sharpens to refined slate-gray on cursor wake
+        const shade = Math.round(146 - p.excite * 58);
+        ctx.strokeStyle = `rgba(${shade}, ${shade + 5}, ${shade + 16}, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = (0.78 + p.depth * 0.28 + p.excite * 0.35) * (zAvg > 0 ? 1.06 : 0.86);
+        ctx.beginPath();
+        ctx.moveTo(a[0], a[1]);
+        ctx.lineTo(b[0], b[1]);
+        ctx.stroke();
+      }
+    }
+
+    // Gossamer proximity hairlines among cursor-excited polyhedra
+    if (activeNodes.length > 1) {
+      ctx.lineWidth = 0.7;
+      for (let i = 0; i < activeNodes.length; i++) {
+        const a = activeNodes[i];
+        for (let j = i + 1; j < activeNodes.length; j++) {
+          const b = activeNodes[j];
+          const d = Math.hypot(a.x - b.x, a.y - b.y);
+          if (d < 130) {
+            const al = (1 - d / 130) * Math.min(a.e, b.e) * 0.22;
+            ctx.strokeStyle = `rgba(120, 130, 150, ${al.toFixed(3)})`;
+            ctx.beginPath();
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
+            ctx.stroke();
+          }
+        }
+      }
+    }
+  }
+
   function drawFrame(dt) {
     elapsed += dt;
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, W, H);
+
+    if (document.documentElement.getAttribute('data-theme') === 'light') {
+      drawLightPolyhedraFrame(dt);
+      return;
+    }
 
     const col = getColors();
 
@@ -5624,10 +5925,28 @@ function switchCfgPane(key, btn, opts = {}) {
 /* ============================================================================
    3. APP LOGIC (All API endpoints preserved 100%)
    ============================================================================ */
+function syncThemeToggleIcon() {
+  const icon = document.getElementById('themeToggleIcon');
+  const btn = document.getElementById('themeToggleBtn');
+  if (!icon) return;
+  const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+  if (isLight) {
+    // Currently Day -> show Moon icon to switch to Night
+    icon.innerHTML = '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
+    if (btn) btn.title = '切换为夜间模式';
+  } else {
+    // Currently Night -> show Sun icon to switch to Day
+    icon.innerHTML = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>';
+    if (btn) btn.title = '切换为日间模式';
+  }
+}
+syncThemeToggleIcon();
+
 function toggleTheme() {
   const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
   document.documentElement.setAttribute('data-theme', next);
   localStorage.setItem('agy_wb_theme', next);
+  syncThemeToggleIcon();
   MatrixBG.refreshTheme();
 }
 
