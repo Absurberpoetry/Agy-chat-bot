@@ -4,7 +4,7 @@
 
 基于官方原生 Antigravity CLI（`agy`）的轻量多平台聊天机器人，可将 Antigravity CLI 中的 Gemini 能力无缝接入日常聊天客户端，把 `agy` 当作群聊与私聊 AI 助手使用。
 
-它直接调用官方 `agy` CLI 的 `stream-json` 协议，无需中间桥接层，支持同时接入 **QQ（NapCat / LLBot OneBot v11）**、**个人微信（官方 iLink / ClawBot 扫码直连）**、**Telegram Bot** 及自定义 WebSocket 客户端，自带 **WebUI 可视化控制台** 与 **Windows 桌面控制台（`--gui`）**，支持 Windows 一键部署（Linux 部署已提供脚本，持续完善中）。
+它直接调用官方 `agy` CLI 的 `stream-json` 协议，无需中间桥接层，支持同时接入 **QQ（NapCat / LLBot OneBot v11）**、**个人微信（官方 iLink / ClawBot 扫码直连）**、**Telegram Bot** 及自定义 WebSocket 客户端，自带 **WebUI 可视化控制台** 与 **跨平台桌面控制台（Windows / Ubuntu，`--gui`）**，支持 Windows 与 Linux / Ubuntu 一键部署。
 
 ## 主要功能
 
@@ -23,7 +23,7 @@
 - **后台子代理与高可用保障**：耗时工具任务自动交给后台子代理并发执行，不阻塞正常聊天；支持模型故障降级、会话重启恢复与流式分段回复。
 - **双形态可视化控制台**：
   - **WebUI 控制台**（默认 `http://127.0.0.1:8618`）：工作台测试、人设工坊、模型预设、记忆与 RAG 管理、微信扫码登录、插件中心、实时日志与内置 CLI 终端。
-  - **Windows 桌面控制台（`start_gui.bat` / `run.py --gui`）**：圆角极简 Antigravity 风格独立窗口，支持一键启停、直达 WebUI 与实时彩色日志监控。
+  - **跨平台桌面控制台（`start_gui.bat` / `bash scripts/linux/start.sh --gui`）**：基于 `pywebview` 的圆角极简 Antigravity 风格独立窗口（支持日/夜极光切换、一键启停、直达 WebUI 与实时日志监控）。
 - **轻量 Python 插件系统**：支持扩展自定义命令与聊天网关插件，详见 [plugins/README.md](plugins/README.md)。
 
 ## 快速开始
@@ -46,6 +46,14 @@ start.bat
 bash scripts/linux/install.sh
 bash scripts/linux/start.sh
 ```
+
+- **后台持久常驻（Ubuntu Server 推荐）**：`bash scripts/linux/start.sh -d`（停止：`bash scripts/linux/start.sh stop`）
+- **桌面图形控制台启动（Ubuntu 桌面版，可选）**：
+  ```bash
+  sudo apt install -y python3-gi gir1.2-webkit2-4.1
+  ./.venv/bin/python -m pip install pywebview
+  bash scripts/linux/start.sh --gui
+  ```
 
 首次运行启动脚本时会提示设置 WebUI 登录账号和密码。启动后访问 `http://127.0.0.1:8618`，在 WebUI 中完成 `agy` 登录与平台配置即可使用。
 
