@@ -82,7 +82,7 @@
     height: 100%;
     overflow: hidden;
     font-family: var(--font-sans);
-    background: transparent !important;
+    background: var(--bg-canvas);
     color: var(--text);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
@@ -108,7 +108,6 @@
   #skyTransition {
     position: fixed;
     inset: 0;
-    border-radius: 18px;
     pointer-events: none;
     z-index: 10000;
     opacity: 0;
@@ -132,11 +131,10 @@
     100% { opacity: 0; background: transparent; }
   }
 
-  /* Full-stage rounded window container (Chromium anti-aliased 18px corners on BOTH Win10 & Win11!) */
+  /* Full-stage container filling the OS-rounded window seamlessly (zero corner triangles) */
   .stage {
     position: relative;
     height: 100vh;
-    border-radius: 18px;
     background: var(--bg-canvas);
     padding: 16px 24px 22px;
     display: flex;

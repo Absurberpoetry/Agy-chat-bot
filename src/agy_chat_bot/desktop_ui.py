@@ -2178,57 +2178,53 @@ class _WebViewDesktopApp:
             return int(ctypes.windll.user32.FindWindowW(None, self.WINDOW_TITLE) or 0)
         return 0
 
-    def _apply_transparent_rounded_frame(self, hwnd: int) -> None:
-        """Enable true per-pixel alpha DWM glass composition on Win10 & Win11 so Chromium's
-        anti-aliased CSS border-radius renders crisp rounded corners with zero border line."""
+    def _apply_window_rounding(self, hwnd: int) -> None:
+        """Apply crisp rounded corners on BOTH Win11 (native DWM) and Win10 (physical DPI SetWindowRgn)."""
         if os.name != "nt" or not hwnd:
             return
         try:
-            # 1. Extend DWM frame across entire client area (-1,-1,-1,-1) for true 8-bit alpha corners on Win10 & Win11!
-            class _MARGINS(ctypes.Structure):
-                _fields_ = [
-                    ("cxLeftWidth", ctypes.c_int),
-                    ("cxRightWidth", ctypes.c_int),
-                    ("cyTopHeight", ctypes.c_int),
-                    ("cyBottomHeight", ctypes.c_int),
-                ]
+            user32 = ctypes.windll.user32
+            is_win11 = getattr(sys.getwindowsversion(), "build", 0) >= 22000
 
-            dwmapi = ctypes.WinDLL("dwmapi", use_last_error=True)
-            margins = _MARGINS(-1, -1, -1, -1)
-            dwmapi.DwmExtendFrameIntoClientArea(ctypes.c_void_p(hwnd), ctypes.byref(margins))
-
-            # 2. Ensure WinForms BackColor is pure black (alpha=0 in DWM sheet-of-glass)
-            native = getattr(self._window, "native", None)
-            if native is not None:
-                with contextlib.suppress(Exception):
-                    import System.Drawing as Drawing  # type: ignore[import-not-found]
-                    native.BackColor = Drawing.Color.Black
-
-            # 3. Preserve native Win10/11 resize & Aero Snap flags without re-adding titlebar caption
+            # Preserve native resize & Aero Snap flags without re-adding titlebar caption
             GWL_STYLE = -16
             WS_THICKFRAME = 0x00040000
             WS_MAXIMIZEBOX = 0x00010000
             WS_MINIMIZEBOX = 0x00020000
-            SWP_NOMOVE = 0x0002
-            SWP_NOSIZE = 0x0001
-            SWP_NOZORDER = 0x0004
-            SWP_FRAMECHANGED = 0x0020
-            user32 = ctypes.windll.user32
             style = user32.GetWindowLongW(ctypes.c_void_p(hwnd), GWL_STYLE)
-            user32.SetWindowLongW(
-                ctypes.c_void_p(hwnd),
-                GWL_STYLE,
-                style | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX,
-            )
-            user32.SetWindowPos(
-                ctypes.c_void_p(hwnd),
-                None,
-                0,
-                0,
-                0,
-                0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
-            )
+            want = style | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX
+            if want != style:
+                user32.SetWindowLongW(ctypes.c_void_p(hwnd), GWL_STYLE, want)
+                user32.SetWindowPos(
+                    ctypes.c_void_p(hwnd), None, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0004 | 0x0020
+                )
+
+            if is_win11:
+                # Win11: native hardware-antialiased rounded corners + colorless border
+                apply_windows_titlebar_theme(hwnd, dark=(self._theme_mode == "dark"))
+                return
+
+            # Win10: exact physical DPI-scaled rounded region matching actual GetWindowRect
+            if bool(user32.IsZoomed(ctypes.c_void_p(hwnd))):
+                user32.SetWindowRgn(ctypes.c_void_p(hwnd), None, True)
+                return
+
+            from ctypes import wintypes
+
+            rc = wintypes.RECT()
+            if not user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(rc)):
+                return
+            w_px = int(rc.right - rc.left)
+            h_px = int(rc.bottom - rc.top)
+            if w_px <= 10 or h_px <= 10:
+                return
+            dpi = _get_windows_dpi(hwnd)
+            r_px = max(10, int(round(16.0 * dpi / 96.0)))
+            gdi32 = ctypes.windll.gdi32
+            gdi32.CreateRoundRectRgn.restype = ctypes.c_void_p
+            rgn = gdi32.CreateRoundRectRgn(0, 0, w_px + 1, h_px + 1, r_px * 2, r_px * 2)
+            if rgn:
+                user32.SetWindowRgn(ctypes.c_void_p(hwnd), ctypes.c_void_p(rgn), True)
         except Exception:
             pass
 
@@ -2238,8 +2234,10 @@ class _WebViewDesktopApp:
         with contextlib.suppress(Exception):
             hwnd = self._resolve_webview_hwnd()
             if hwnd:
-                self._apply_transparent_rounded_frame(hwnd)
-                apply_windows_titlebar_theme(hwnd, dark=(self._theme_mode == "dark"))
+                self._apply_window_rounding(hwnd)
+
+    def _on_window_resized(self, _w: int = 0, _h: int = 0) -> None:
+        self._sync_native_titlebar()
 
     def _api_minimize(self) -> None:
         if self._window is not None:
@@ -2254,6 +2252,7 @@ class _WebViewDesktopApp:
                     user32 = ctypes.windll.user32
                     is_zoomed = bool(user32.IsZoomed(ctypes.c_void_p(hwnd)))
                     user32.ShowWindow(ctypes.c_void_p(hwnd), 9 if is_zoomed else 3)
+                    threading.Timer(0.08, self._sync_native_titlebar).start()
                     return
         if self._window is not None:
             with contextlib.suppress(Exception):
@@ -2345,6 +2344,7 @@ class _WebViewDesktopApp:
     def run(self) -> None:
         _enable_windows_dpi_awareness()
         bridge = _WebViewBridge(self)
+        bg = "#000000" if self._theme_mode == "dark" else "#FFFFFF"
         self._window = self._webview.create_window(
             self.WINDOW_TITLE,
             html=self._html,
@@ -2354,16 +2354,15 @@ class _WebViewDesktopApp:
             min_size=(760, 520),
             frameless=True,
             easy_drag=False,
-            transparent=True,
-            shadow=False,
+            background_color=bg,
         )
+        with contextlib.suppress(Exception):
+            self._window.events.resized += self._on_window_resized
+            self._window.events.shown += lambda: self._sync_native_titlebar()
 
         def _on_shown() -> None:
             for delay in (0.15, 0.5, 1.2):
                 time.sleep(delay)
-                with contextlib.suppress(Exception):
-                    if self._window is not None:
-                        self._window.show()
                 self._sync_native_titlebar()
 
         threading.Thread(target=_on_shown, daemon=True).start()
