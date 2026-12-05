@@ -1,0 +1,722 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Antigravity · Agy Chat Bot</title>
+<link rel="preconnect" href="https://fonts.loli.net">
+<link rel="stylesheet" href="https://fonts.loli.net/css2?family=Google+Sans:wght@400;500;600;700&family=Google+Sans+Code:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap">
+<style>
+  :root, [data-theme="dark"] {
+    --font-sans: "Google Sans", "Noto Sans SC", "Microsoft YaHei UI", sans-serif;
+    --font-mono: "Google Sans Code", "Google Sans", "Cascadia Mono", "Consolas", monospace;
+    --bg-canvas: radial-gradient(92% 62% at 50% 104%, #0b2256 0%, #06122e 42%, #02050d 74%, #000000 100%);
+    --deck-bg: rgba(13, 19, 34, 0.86);
+    --deck-border: rgba(160, 198, 255, 0.22);
+    --deck-shadow:
+      0 0 0 1px rgba(255, 255, 255, 0.08),
+      0 0 34px rgba(190, 220, 255, 0.16),
+      0 0 84px rgba(59, 130, 246, 0.20),
+      0 24px 64px rgba(0, 0, 0, 0.72),
+      inset 0 1px 0 rgba(255, 255, 255, 0.20);
+    --divider: rgba(148, 178, 230, 0.12);
+    --text-strong: #f8fafc;
+    --text: #dce6f7;
+    --text-2: #8fa6cc;
+    --text-3: #5b7198;
+    --pill-bg: rgba(255, 255, 255, 0.055);
+    --pill-border: rgba(168, 200, 255, 0.14);
+    --pill-hover: rgba(255, 255, 255, 0.10);
+    --pill-active-bg: rgba(147, 197, 253, 0.16);
+    --pill-active-border: rgba(186, 220, 255, 0.36);
+    --pri-bg: linear-gradient(180deg, #60a5fa 0%, #3b82f6 100%);
+    --pri-fg: #ffffff;
+    --pri-shadow: 0 0 22px rgba(96, 165, 250, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+    --ok-bg: rgba(16, 185, 129, 0.14);
+    --ok-border: rgba(52, 211, 153, 0.34);
+    --ok-fg: #6ee7b7;
+    --warn-bg: rgba(245, 158, 11, 0.14);
+    --warn-fg: #fcd34d;
+    --err-bg: rgba(239, 68, 68, 0.16);
+    --err-fg: #fca5a5;
+    --input-bg: rgba(6, 11, 24, 0.65);
+    --log-row-hover: rgba(148, 184, 255, 0.05);
+  }
+
+  [data-theme="light"] {
+    --bg-canvas: #ffffff;
+    --deck-bg: rgba(255, 255, 255, 0.80);
+    --deck-border: transparent;
+    --deck-shadow:
+      0 18px 54px rgba(15, 23, 42, 0.068),
+      0 2px 12px rgba(15, 23, 42, 0.03),
+      inset 0 1px 0 rgba(255, 255, 255, 0.96);
+    --divider: rgba(15, 23, 42, 0.075);
+    --text-strong: #0f172a;
+    --text: #1e293b;
+    --text-2: #475569;
+    --text-3: #8391a8;
+    --pill-bg: rgba(15, 23, 42, 0.035);
+    --pill-border: rgba(15, 23, 42, 0.09);
+    --pill-hover: rgba(15, 23, 42, 0.065);
+    --pill-active-bg: #0f172a;
+    --pill-active-border: #0f172a;
+    --pri-bg: #0f172a;
+    --pri-fg: #ffffff;
+    --pri-shadow: 0 6px 18px rgba(15, 23, 42, 0.16);
+    --ok-bg: rgba(22, 163, 74, 0.10);
+    --ok-border: rgba(22, 163, 74, 0.24);
+    --ok-fg: #15803d;
+    --warn-bg: rgba(217, 119, 6, 0.11);
+    --warn-fg: #b45309;
+    --err-bg: rgba(220, 38, 38, 0.10);
+    --err-fg: #b91c1c;
+    --input-bg: rgba(248, 250, 252, 0.85);
+    --log-row-hover: rgba(15, 23, 42, 0.03);
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    height: 100%;
+    overflow: hidden;
+    font-family: var(--font-sans);
+    background: var(--bg-canvas);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    user-select: none;
+  }
+
+  /* Smooth circular View Transition for Day/Night toggle */
+  ::view-transition-old(root),
+  ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+  ::view-transition-new(root) { z-index: 9999; }
+
+  /* Full-stage layout */
+  .stage {
+    position: relative;
+    height: 100vh;
+    padding: 20px 24px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow: hidden;
+  }
+
+  /* Ambient sapphire-white aurora pool right behind the main deck (Night mode) */
+  .stage-aurora {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background:
+      radial-gradient(58% 42% at 50% 54%, rgba(190, 222, 255, 0.12) 0%, rgba(59, 130, 246, 0.09) 38%, transparent 72%),
+      radial-gradient(75% 48% at 50% 102%, rgba(37, 99, 235, 0.28) 0%, transparent 66%);
+    animation: auroraBreathe 9s ease-in-out infinite;
+  }
+  [data-theme="light"] .stage-aurora { display: none; }
+  @keyframes auroraBreathe {
+    0%, 100% { opacity: 0.82; transform: scale(1); }
+    50% { opacity: 1.0; transform: scale(1.03); }
+  }
+
+  /* Top Hero Strip: Figure-2 Bloom Metallic Typography + Primary Actions */
+  .hero {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    flex-shrink: 0;
+    padding: 2px 4px;
+  }
+  .hero-left {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    min-width: 0;
+  }
+  .emblem {
+    width: 36px;
+    height: 36px;
+    border-radius: 10px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px;
+    font-weight: 700;
+    flex-shrink: 0;
+    background: linear-gradient(145deg, #6366f1 0%, #3b82f6 100%);
+    color: #ffffff;
+    box-shadow: 0 0 22px rgba(99, 102, 241, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  }
+  [data-theme="light"] .emblem {
+    background: #0f172a;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.18);
+  }
+  .hero-title-wrap {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-width: 0;
+  }
+  /* Figure-2 Metallic Silver-White + Cool Blue-White Backlight Text */
+  .hero-title {
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.15;
+    background: linear-gradient(180deg, #ffffff 0%, #f1f5f9 54%, #9bb0cf 100%);
+    -webkit-background-clip: text;
+    background-clip: text;
+    color: transparent;
+    filter:
+      drop-shadow(0 0 14px rgba(186, 220, 255, 0.42))
+      drop-shadow(0 0 32px rgba(59, 130, 246, 0.34));
+  }
+  [data-theme="light"] .hero-title {
+    background: none;
+    color: #0f172a;
+    filter: none;
+  }
+
+  /* Figure-3 Translucent Status Pill */
+  .status-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 500;
+    background: var(--ok-bg);
+    border: 1px solid var(--ok-border);
+    color: var(--ok-fg);
+    white-space: nowrap;
+  }
+  .status-pill.starting {
+    background: var(--pill-bg);
+    border-color: var(--pill-border);
+    color: var(--text-2);
+  }
+  .status-pill.error {
+    background: var(--err-bg);
+    border-color: rgba(248, 113, 113, 0.35);
+    color: var(--err-fg);
+  }
+  .status-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    box-shadow: 0 0 10px currentColor;
+    animation: dotPulse 2.4s ease-in-out infinite;
+  }
+  @keyframes dotPulse {
+    0%, 100% { opacity: 1; transform: scale(1); }
+    50% { opacity: 0.45; transform: scale(0.86); }
+  }
+
+  .hero-actions {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    flex-shrink: 0;
+  }
+  .webui-link {
+    font-family: var(--font-mono);
+    font-size: 12.5px;
+    color: var(--text-2);
+    text-decoration: none;
+    padding: 4px 6px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: color 160ms ease;
+  }
+  .webui-link:hover { color: var(--text-strong); text-decoration: underline; }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    font-family: var(--font-sans);
+    font-size: 13px;
+    font-weight: 500;
+    padding: 7px 14px;
+    border-radius: 9px;
+    border: 1px solid var(--pill-border);
+    background: var(--pill-bg);
+    color: var(--text);
+    cursor: pointer;
+    transition: background 150ms ease, border-color 150ms ease, transform 120ms ease, box-shadow 180ms ease;
+    white-space: nowrap;
+  }
+  .btn:hover { background: var(--pill-hover); border-color: rgba(190, 220, 255, 0.28); color: var(--text-strong); }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary {
+    background: var(--pri-bg);
+    color: var(--pri-fg);
+    border-color: transparent;
+    font-weight: 600;
+    padding: 7px 16px;
+    box-shadow: var(--pri-shadow);
+  }
+  .btn-primary:hover { filter: brightness(1.08); color: #ffffff; border-color: transparent; }
+  .btn-ghost {
+    background: transparent;
+    border-color: transparent;
+    color: var(--text-2);
+    padding: 7px 10px;
+  }
+  .btn-ghost:hover { background: var(--pill-bg); border-color: transparent; color: var(--text-strong); }
+  .btn-icon { width: 34px; height: 34px; padding: 0; border-radius: 9px; }
+
+  /* Figure-3 Main Glass Deck with Clinging White-Aurora Backlight */
+  .deck {
+    position: relative;
+    z-index: 2;
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    border-radius: 18px;
+    background: var(--deck-bg);
+    border: 1px solid var(--deck-border);
+    box-shadow: var(--deck-shadow);
+    backdrop-filter: blur(28px) saturate(145%);
+    -webkit-backdrop-filter: blur(28px) saturate(145%);
+    overflow: hidden;
+    isolation: isolate;
+  }
+  /* Day mode: organic flowing color-wheel frosted glass inside deck, colorless border */
+  [data-theme="light"] .deck::before,
+  [data-theme="light"] .deck::after {
+    content: "";
+    position: absolute;
+    inset: -14%;
+    z-index: 0;
+    pointer-events: none;
+  }
+  [data-theme="light"] .deck::before {
+    background:
+      radial-gradient(ellipse 38% 32% at 14% 22%, rgba(255, 138, 132, 0.22) 0%, rgba(255, 255, 255, 0) 64%),
+      radial-gradient(ellipse 36% 30% at 86% 78%, rgba(110, 212, 255, 0.22) 0%, rgba(255, 255, 255, 0) 64%);
+    animation: dayFlowA 22s ease-in-out infinite;
+  }
+  [data-theme="light"] .deck::after {
+    background:
+      radial-gradient(ellipse 34% 28% at 82% 16%, rgba(126, 236, 170, 0.18) 0%, rgba(255, 255, 255, 0) 62%),
+      radial-gradient(ellipse 32% 28% at 18% 84%, rgba(253, 218, 122, 0.18) 0%, rgba(255, 255, 255, 0) 62%);
+    animation: dayFlowB 28s ease-in-out infinite;
+  }
+  @keyframes dayFlowA {
+    0%, 100% { transform: translate3d(-5%, -3%, 0) rotate(0deg) scale(0.94, 1.06); filter: hue-rotate(0deg) blur(38px); }
+    50% { transform: translate3d(6%, 8%, 0) rotate(14deg) scale(1.12, 0.92); filter: hue-rotate(180deg) blur(40px); }
+  }
+  @keyframes dayFlowB {
+    0%, 100% { transform: translate3d(6%, 5%, 0) rotate(0deg) scale(1.10, 0.92); filter: hue-rotate(0deg) blur(42px); }
+    50% { transform: translate3d(-7%, -6%, 0) rotate(-14deg) scale(0.92, 1.12); filter: hue-rotate(200deg) blur(38px); }
+  }
+  .deck > * { position: relative; z-index: 1; }
+
+  /* Deck Row 1: Clients & Extensions Info Strip */
+  .deck-top {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 13px 20px;
+    border-bottom: 1px solid var(--divider);
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  .clients-wrap {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+  }
+  .meta-k {
+    font-size: 12px;
+    font-weight: 600;
+    color: var(--text-3);
+  }
+  .clients-val {
+    font-size: 13.5px;
+    font-weight: 600;
+    color: var(--text-strong);
+  }
+  .ext-summary {
+    font-size: 12.5px;
+    color: var(--text-2);
+  }
+
+  /* Deck Row 2: Figure-3 Pill Filters & Search */
+  .deck-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 10px 20px;
+    border-bottom: 1px solid var(--divider);
+    flex-shrink: 0;
+    flex-wrap: wrap;
+  }
+  .pill-group {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+  .seg-pill {
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    font-weight: 500;
+    padding: 4px 11px;
+    border-radius: 999px;
+    border: 1px solid transparent;
+    background: transparent;
+    color: var(--text-2);
+    cursor: pointer;
+    transition: all 150ms ease;
+  }
+  .seg-pill:hover { color: var(--text-strong); background: var(--pill-bg); }
+  .seg-pill.active {
+    background: var(--pill-active-bg);
+    border-color: var(--pill-active-border);
+    color: var(--text-strong);
+    font-weight: 600;
+  }
+  [data-theme="light"] .seg-pill.active { color: #ffffff; }
+  .bar-sep {
+    width: 1px;
+    height: 16px;
+    background: var(--divider);
+    margin: 0 6px;
+  }
+  .bar-right {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .search-input {
+    width: 168px;
+    font-family: var(--font-sans);
+    font-size: 12.5px;
+    color: var(--text-strong);
+    background: var(--input-bg);
+    border: 1px solid var(--pill-border);
+    border-radius: 999px;
+    padding: 5px 12px;
+    outline: none;
+    transition: border-color 150ms ease, width 200ms ease;
+  }
+  .search-input::placeholder { color: var(--text-3); }
+  .search-input:focus { border-color: rgba(147, 197, 253, 0.52); width: 204px; }
+  [data-theme="light"] .search-input:focus { border-color: #0f172a; }
+
+  /* Deck Row 3: Crisp DirectWrite Log Stream */
+  .log-stream {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    padding: 12px 16px;
+    font-family: var(--font-mono);
+    font-size: 13px;
+    line-height: 1.65;
+    user-select: text;
+  }
+  .log-stream::-webkit-scrollbar { width: 6px; }
+  .log-stream::-webkit-scrollbar-track { background: transparent; }
+  .log-stream::-webkit-scrollbar-thumb { background: rgba(148, 178, 230, 0.22); border-radius: 99px; }
+  .log-stream::-webkit-scrollbar-thumb:hover { background: rgba(148, 178, 230, 0.42); }
+  .log-line {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    transition: background 120ms ease;
+  }
+  .log-line:hover { background: var(--log-row-hover); }
+  .log-ts { color: var(--text-3); font-size: 12px; flex-shrink: 0; font-variant-numeric: tabular-nums; }
+  .log-lvl {
+    font-size: 11px;
+    font-weight: 600;
+    padding: 1px 6px;
+    border-radius: 4px;
+    flex-shrink: 0;
+    min-width: 46px;
+    text-align: center;
+  }
+  .log-lvl.info { color: var(--text-2); background: var(--pill-bg); }
+  .log-lvl.warn { color: var(--warn-fg); background: var(--warn-bg); }
+  .log-lvl.err { color: var(--err-fg); background: var(--err-bg); }
+  .log-src { color: var(--text-2); font-size: 12.5px; flex-shrink: 0; }
+  .log-msg { color: var(--text); word-break: break-word; white-space: pre-wrap; }
+  .log-msg.emph { color: var(--text-strong); font-weight: 500; }
+  .log-msg.warn { color: var(--warn-fg); }
+  .log-msg.err { color: var(--err-fg); font-weight: 500; }
+
+  /* Minimal Footer */
+  .deck-foot {
+    padding: 8px 20px;
+    border-top: 1px solid var(--divider);
+    font-size: 12px;
+    color: var(--text-3);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-shrink: 0;
+  }
+</style>
+</head>
+<body>
+<div class="stage-aurora" aria-hidden="true"></div>
+<div class="stage">
+  <header class="hero">
+    <div class="hero-left">
+      <div class="emblem">A</div>
+      <div class="hero-title-wrap">
+        <h1 class="hero-title">Agy Chat Bot</h1>
+        <span id="statusPill" class="status-pill starting">
+          <span class="status-dot"></span>
+          <span id="statusText">启动中</span>
+          <span id="uptimeText" style="opacity:0.8;font-variant-numeric:tabular-nums">00:00:00</span>
+        </span>
+      </div>
+    </div>
+    <div class="hero-actions">
+      <a id="webuiLink" class="webui-link" onclick="openWebUI()">http://127.0.0.1:6185</a>
+      <button class="btn btn-primary" onclick="openWebUI()">进入 WebUI ↗</button>
+      <button class="btn" onclick="openLogDir()">日志目录</button>
+      <button class="btn btn-icon" id="themeBtn" onclick="toggleTheme(event)" title="切换日间 / 夜间主题">☀</button>
+      <button class="btn btn-ghost" onclick="requestClose()">停止退出</button>
+    </div>
+  </header>
+
+  <main class="deck">
+    <div class="deck-top">
+      <div class="clients-wrap">
+        <span class="meta-k">Clients</span>
+        <span id="clientsText" class="clients-val">等待连接...</span>
+      </div>
+      <span id="extText" class="ext-summary"></span>
+    </div>
+
+    <div class="deck-bar">
+      <div class="pill-group" id="levelGroup">
+        <button class="seg-pill active" data-lvl="ALL" onclick="setLevel('ALL', this)">全部</button>
+        <button class="seg-pill" data-lvl="INFO" onclick="setLevel('INFO', this)">Info</button>
+        <button class="seg-pill" data-lvl="WARNING" onclick="setLevel('WARNING', this)">Warn</button>
+        <button class="seg-pill" data-lvl="ERROR" onclick="setLevel('ERROR', this)">Error</button>
+        <span class="bar-sep"></span>
+        <button class="seg-pill active" data-tag="all" onclick="setTag('all', this)">全部模块</button>
+        <button class="seg-pill" data-tag="tool" onclick="setTag('tool', this)">工具</button>
+        <button class="seg-pill" data-tag="mcp" onclick="setTag('mcp', this)">MCP</button>
+        <button class="seg-pill" data-tag="subagent" onclick="setTag('subagent', this)">子代理</button>
+        <button class="seg-pill" data-tag="plugin" onclick="setTag('plugin', this)">插件</button>
+      </div>
+      <div class="bar-right">
+        <input id="searchBox" class="search-input" placeholder="搜索日志..." oninput="onSearch()">
+        <button class="btn" id="btnScroll" style="padding:5px 10px;font-size:12px" onclick="toggleAutoScroll()">滚底: 开</button>
+        <button class="btn" id="btnPause" style="padding:5px 10px;font-size:12px" onclick="togglePause()">暂停</button>
+        <button class="btn btn-ghost" style="padding:5px 8px;font-size:12px" onclick="clearView()">清空</button>
+      </div>
+    </div>
+
+    <div id="logStream" class="log-stream"></div>
+
+    <div class="deck-foot">
+      <span id="logPathText">Log</span>
+      <span id="logCountText">0 条</span>
+    </div>
+  </main>
+</div>
+
+<script>
+let levelFilter = 'ALL';
+let tagFilter = 'all';
+let keyword = '';
+let autoScroll = true;
+let paused = false;
+let lastSeq = 0;
+let allLogs = [];
+
+function api() {
+  return window.pywebview && window.pywebview.api ? window.pywebview.api : null;
+}
+
+function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+function syncThemeIcon() {
+  const isDark = document.documentElement.getAttribute('data-theme') !== 'light';
+  const btn = document.getElementById('themeBtn');
+  if (btn) btn.textContent = isDark ? '☀' : '☾';
+}
+
+function toggleTheme(ev) {
+  const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
+  const apply = () => {
+    document.documentElement.setAttribute('data-theme', next);
+    syncThemeIcon();
+    const bridge = api();
+    if (bridge) bridge.set_theme(next);
+  };
+  if (typeof document.startViewTransition === 'function') {
+    const btn = document.getElementById('themeBtn');
+    const rect = btn ? btn.getBoundingClientRect() : null;
+    const x = ev && typeof ev.clientX === 'number' ? ev.clientX : (rect ? rect.left + rect.width / 2 : window.innerWidth - 60);
+    const y = ev && typeof ev.clientY === 'number' ? ev.clientY : (rect ? rect.top + rect.height / 2 : 30);
+    const endR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    const vt = document.startViewTransition(apply);
+    vt.ready.then(() => {
+      document.documentElement.animate(
+        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endR}px at ${x}px ${y}px)`] },
+        { duration: 460, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' }
+      );
+    }).catch(() => {});
+  } else {
+    apply();
+  }
+}
+
+function openWebUI() { const b = api(); if (b) b.open_webui(); }
+function openLogDir() { const b = api(); if (b) b.open_log_dir(); }
+function requestClose() { const b = api(); if (b) b.request_close(); }
+
+function setLevel(lvl, btn) {
+  levelFilter = lvl;
+  document.querySelectorAll('[data-lvl]').forEach(el => el.classList.toggle('active', el === btn));
+  renderLogs();
+}
+function setTag(tag, btn) {
+  tagFilter = tag;
+  document.querySelectorAll('[data-tag]').forEach(el => el.classList.toggle('active', el === btn));
+  renderLogs();
+}
+function onSearch() {
+  keyword = (document.getElementById('searchBox').value || '').trim().toLowerCase();
+  renderLogs();
+}
+function toggleAutoScroll() {
+  autoScroll = !autoScroll;
+  document.getElementById('btnScroll').textContent = '滚底: ' + (autoScroll ? '开' : '关');
+}
+function togglePause() {
+  paused = !paused;
+  document.getElementById('btnPause').textContent = paused ? '继续' : '暂停';
+}
+function clearView() {
+  allLogs = [];
+  renderLogs();
+}
+
+function matches(e) {
+  const lvl = String(e.level || 'INFO').toUpperCase();
+  if (levelFilter === 'INFO' && lvl !== 'INFO') return false;
+  if (levelFilter === 'WARNING' && !['WARNING', 'WARN', 'ERROR', 'CRITICAL'].includes(lvl)) return false;
+  if (levelFilter === 'ERROR' && !['ERROR', 'CRITICAL'].includes(lvl)) return false;
+  if (tagFilter !== 'all') {
+    const tags = (e.tags || []).map(t => String(t).toLowerCase());
+    if (!tags.includes(tagFilter)) return false;
+  }
+  if (keyword) {
+    const hay = `${e.formatted || ''} ${e.message || ''} ${e.logger || ''}`.toLowerCase();
+    if (!hay.includes(keyword)) return false;
+  }
+  return true;
+}
+
+function formatLineHtml(e) {
+  const lvl = String(e.level || 'INFO').toUpperCase();
+  let lvlCls = 'info', lvlTxt = 'Info', msgCls = (e.tags && e.tags.length) ? 'emph' : '';
+  if (lvl === 'ERROR' || lvl === 'CRITICAL') { lvlCls = 'err'; lvlTxt = 'Error'; msgCls = 'err'; }
+  else if (lvl === 'WARNING' || lvl === 'WARN') { lvlCls = 'warn'; lvlTxt = 'Warn'; msgCls = 'warn'; }
+  const logger = String(e.logger || '');
+  const shortL = logger.includes('.') ? logger.split('.').pop() : logger;
+  return `<div class="log-line">`
+    + `<span class="log-ts">${esc(e.time || '')}</span>`
+    + `<span class="log-lvl ${lvlCls}">${lvlTxt}</span>`
+    + (shortL ? `<span class="log-src">${esc(shortL)}:</span>` : '')
+    + `<span class="log-msg ${msgCls}">${esc(e.message || '')}</span>`
+    + `</div>`;
+}
+
+function renderLogs() {
+  const box = document.getElementById('logStream');
+  const visible = allLogs.filter(matches);
+  box.innerHTML = visible.map(formatLineHtml).join('');
+  document.getElementById('logCountText').textContent = `${visible.length} 条`;
+  if (autoScroll) box.scrollTop = box.scrollHeight;
+}
+
+async function pollLogs() {
+  const b = api();
+  if (b && !paused) {
+    try {
+      const res = await b.get_logs(lastSeq);
+      if (res && Array.isArray(res.entries) && res.entries.length) {
+        lastSeq = res.last_seq || lastSeq;
+        allLogs.push(...res.entries);
+        if (allLogs.length > 1800) allLogs = allLogs.slice(-1800);
+        const box = document.getElementById('logStream');
+        const matched = res.entries.filter(matches);
+        if (matched.length) {
+          box.insertAdjacentHTML('beforeend', matched.map(formatLineHtml).join(''));
+          while (box.childElementCount > 1800) box.removeChild(box.firstElementChild);
+          document.getElementById('logCountText').textContent = `${box.childElementCount} 条`;
+          if (autoScroll) box.scrollTop = box.scrollHeight;
+        }
+      }
+    } catch (_) {}
+  }
+  setTimeout(pollLogs, 220);
+}
+
+async function pollStatus() {
+  const b = api();
+  if (b) {
+    try {
+      const s = await b.get_status();
+      if (s) {
+        document.getElementById('uptimeText').textContent = s.uptime || '00:00:00';
+        const pill = document.getElementById('statusPill');
+        const stTxt = document.getElementById('statusText');
+        pill.className = 'status-pill ' + (s.state === 'running' ? '' : (s.state === 'error' ? 'error' : 'starting'));
+        stTxt.textContent = s.state === 'running' ? '运行中' : (s.state === 'error' ? '异常退出' : (s.state === 'stopped' ? '已停止' : '启动中'));
+        if (s.webui_url) document.getElementById('webuiLink').textContent = s.webui_url;
+        if (s.clients_text) document.getElementById('clientsText').textContent = s.clients_text;
+        document.getElementById('extText').textContent = s.ext_text || '';
+        if (s.log_path) document.getElementById('logPathText').textContent = 'Log  ' + s.log_path;
+      }
+    } catch (_) {}
+  }
+  setTimeout(pollStatus, 1000);
+}
+
+async function boot() {
+  const b = api();
+  if (!b) { setTimeout(boot, 120); return; }
+  try {
+    const init = await b.get_init();
+    if (init && init.theme) {
+      document.documentElement.setAttribute('data-theme', init.theme);
+      syncThemeIcon();
+    }
+    if (init && init.webui_url) document.getElementById('webuiLink').textContent = init.webui_url;
+    if (init && init.log_path) document.getElementById('logPathText').textContent = 'Log  ' + init.log_path;
+  } catch (_) {}
+  pollStatus();
+  pollLogs();
+}
+
+window.addEventListener('pywebviewready', boot);
+setTimeout(boot, 250);
+</script>
+</body>
+</html>

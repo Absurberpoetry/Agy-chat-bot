@@ -215,10 +215,10 @@ def apply_windows_titlebar_theme(hwnd: int, *, dark: bool = False) -> bool:
 
         # COLORREF is 0x00BBGGRR
         if dark:
-            # Deep Midnight Black-Blue (#080D1A caption, #F8FAFC text, #18243D border)
-            caption_ref = 0x001A0D08
+            # Pitch-black top melting into deep midnight sapphire-blue (#000000 caption, #F8FAFC text)
+            caption_ref = 0x00000000
             text_ref = 0x00FCFAF8
-            border_ref = 0x003D2418
+            border_ref = 0x00321B0D
         else:
             # Crisp Pure White Studio Light (#FFFFFF caption, #0F172A text, #E5E8F0 border)
             caption_ref = 0x00FFFFFF
@@ -2066,6 +2066,211 @@ class AgyBotDesktopWindow:
         self.root.mainloop()
 
 
+class _WebViewBridge:
+    """In-process JS <-> Python bridge for the native Edge WebView2 Desktop App."""
+
+    def __init__(self, owner: _WebViewDesktopApp) -> None:
+        self._owner = owner
+
+    def get_init(self) -> dict[str, Any]:
+        return self._owner._api_get_init()
+
+    def get_status(self) -> dict[str, Any]:
+        return self._owner._api_get_status()
+
+    def get_logs(self, since_seq: int = 0) -> dict[str, Any]:
+        return self._owner._api_get_logs(int(since_seq or 0))
+
+    def set_theme(self, mode: str) -> bool:
+        return self._owner._api_set_theme(str(mode or "dark"))
+
+    def open_webui(self) -> None:
+        self._owner._api_open_webui()
+
+    def open_log_dir(self) -> None:
+        self._owner._api_open_log_dir()
+
+    def request_close(self) -> None:
+        self._owner._api_request_close()
+
+
+class _WebViewDesktopApp:
+    """Modern Hardware-Accelerated Edge WebView2 Native Desktop Console.
+
+    Renders desktop.html with real Chromium DirectWrite Google Sans typography,
+    true radial white-blue aurora bloom backlighting, native Win11 DWM rounded
+    corners, and 100% native Windows Aero Snap half-screen docking.
+    """
+
+    WINDOW_TITLE = "Antigravity · Agy Chat Bot"
+
+    def __init__(
+        self,
+        *,
+        app: Any,
+        log_handler: LogRingBufferHandler,
+        webui_url: str,
+        work_dir: Path,
+        log_file_path: Path | None = None,
+        on_request_stop: Callable[[], None] | None = None,
+    ) -> None:
+        import webview  # type: ignore[import-not-found]
+
+        self._webview = webview
+        self._app = app
+        self._log_handler = log_handler
+        self._webui_url = webui_url
+        self._work_dir = work_dir
+        self._log_file_path = log_file_path
+        self._on_request_stop = on_request_stop
+
+        self._started_at = time.time()
+        self._runtime_state = "starting"
+        self._runtime_error = ""
+        self._theme_file = self._work_dir / "desktop_ui_theme.json"
+        self._theme_mode = self._load_theme_pref()
+        self._window: Any = None
+
+        html_path = Path(__file__).resolve().parent / "webui" / "static" / "desktop.html"
+        if not html_path.is_file():
+            raise FileNotFoundError(f"Desktop HTML not found: {html_path}")
+        self._html = html_path.read_text(encoding="utf-8")
+
+    def _load_theme_pref(self) -> str:
+        try:
+            if self._theme_file.exists():
+                raw = json.loads(self._theme_file.read_text(encoding="utf-8"))
+                mode = str(raw.get("theme") or "").strip().lower()
+                if mode in ("light", "dark"):
+                    return mode
+        except Exception:
+            pass
+        return "dark"
+
+    def _save_theme_pref(self, mode: str) -> None:
+        with contextlib.suppress(Exception):
+            self._theme_file.parent.mkdir(parents=True, exist_ok=True)
+            self._theme_file.write_text(json.dumps({"theme": mode}, indent=2), encoding="utf-8")
+
+    def set_runtime_state(self, state: str, error_msg: str = "") -> None:
+        self._runtime_state = state
+        self._runtime_error = error_msg
+
+    def _sync_native_titlebar(self) -> None:
+        if os.name != "nt":
+            return
+        with contextlib.suppress(Exception):
+            hwnd = int(ctypes.windll.user32.FindWindowW(None, self.WINDOW_TITLE) or 0)
+            if hwnd:
+                apply_windows_titlebar_theme(hwnd, dark=(self._theme_mode == "dark"))
+
+    def _api_get_init(self) -> dict[str, Any]:
+        log_hint = str(self._log_file_path) if self._log_file_path else str(self._work_dir / "bot.log")
+        return {
+            "theme": self._theme_mode,
+            "webui_url": self._webui_url,
+            "log_path": log_hint,
+        }
+
+    def _api_get_status(self) -> dict[str, Any]:
+        uptime_str = format_uptime(time.time() - self._started_at)
+        clients_text = "等待连接..."
+        ext_text = ""
+        try:
+            snap = self._app.get_runtime_status()
+            if isinstance(snap, dict):
+                cfg_web = getattr(getattr(self._app, "config", None), "webui", None)
+                if cfg_web is not None:
+                    self._webui_url = build_webui_url(cfg_web.host, cfg_web.port)
+                plats = snap.get("platforms") if isinstance(snap.get("platforms"), list) else []
+                plat_txt, _, _ = format_platform_summary(plats)
+                clients_text = plat_txt
+                ext_text = (
+                    f"插件 {snap.get('plugins_loaded', 0)}/{snap.get('plugins_total', 0)}  ·  "
+                    f"Skill {snap.get('skills_enabled', 0)}  ·  "
+                    f"MCP {snap.get('mcp_enabled', 0)}"
+                )
+        except Exception:
+            pass
+        log_hint = str(self._log_file_path) if self._log_file_path else str(self._work_dir / "bot.log")
+        return {
+            "state": self._runtime_state,
+            "uptime": uptime_str,
+            "webui_url": self._webui_url,
+            "clients_text": clients_text,
+            "ext_text": ext_text,
+            "log_path": log_hint,
+        }
+
+    def _api_get_logs(self, since_seq: int) -> dict[str, Any]:
+        if since_seq <= 0:
+            entries = self._log_handler.get_entries(limit=1200)
+        else:
+            entries = self._log_handler.get_entries(limit=400, since_seq=since_seq)
+        last_seq = since_seq
+        if entries:
+            last_seq = max(last_seq, int(entries[-1].get("seq") or 0))
+        return {"entries": entries, "last_seq": last_seq}
+
+    def _api_set_theme(self, mode: str) -> bool:
+        if mode not in ("light", "dark"):
+            return False
+        self._theme_mode = mode
+        self._save_theme_pref(mode)
+        self._sync_native_titlebar()
+        return True
+
+    def _api_open_webui(self) -> None:
+        with contextlib.suppress(Exception):
+            webbrowser.open(self._webui_url)
+
+    def _api_open_log_dir(self) -> None:
+        target = self._log_file_path.parent if self._log_file_path else self._work_dir
+        _open_path_in_os(target)
+
+    def _api_request_close(self) -> None:
+        if os.name == "nt":
+            # Native Windows Yes/No confirmation (MB_YESNO=4 | MB_ICONQUESTION=0x20)
+            hwnd = int(ctypes.windll.user32.FindWindowW(None, self.WINDOW_TITLE) or 0)
+            res = ctypes.windll.user32.MessageBoxW(
+                ctypes.c_void_p(hwnd) if hwnd else None,
+                "确定要停止并退出 Agy Chat Bot 吗？\n\n• 点击「是」将安全停止机器人与 WebUI 并退出；\n• 点击「否」保持运行。",
+                "确认关闭 Agy Chat Bot",
+                0x24,
+            )
+            if res != 6:  # IDYES = 6
+                return
+        if self._on_request_stop is not None:
+            with contextlib.suppress(Exception):
+                self._on_request_stop()
+        if self._window is not None:
+            with contextlib.suppress(Exception):
+                self._window.destroy()
+
+    def run(self) -> None:
+        _enable_windows_dpi_awareness()
+        bridge = _WebViewBridge(self)
+        bg = "#000000" if self._theme_mode == "dark" else "#FFFFFF"
+        self._window = self._webview.create_window(
+            self.WINDOW_TITLE,
+            html=self._html,
+            js_api=bridge,
+            width=1080,
+            height=700,
+            min_size=(760, 520),
+            background_color=bg,
+        )
+
+        def _on_shown() -> None:
+            for delay in (0.15, 0.5, 1.2):
+                time.sleep(delay)
+                self._sync_native_titlebar()
+
+        threading.Thread(target=_on_shown, daemon=True).start()
+        gui_backend = "edgechromium" if os.name == "nt" else None
+        self._webview.start(gui=gui_backend, debug=False)
+
+
 def run_bot_with_desktop_ui(
     *,
     app: Any,
@@ -2075,7 +2280,11 @@ def run_bot_with_desktop_ui(
     work_dir: Path,
     log_file_path: Path | None = None,
 ) -> bool:
-    """Run BotApplication in a background asyncio thread while hosting the Tkinter desktop UI on the main thread."""
+    """Run BotApplication in a background asyncio thread while hosting the Desktop UI on the main thread.
+
+    Prefers the modern Edge WebView2 Chromium desktop window when pywebview is available,
+    falling back gracefully to the built-in Tkinter console window otherwise.
+    """
     stop_fn_box: list[Callable[[], None]] = []
     stop_lock = threading.Lock()
     stop_requested = threading.Event()
@@ -2096,8 +2305,9 @@ def run_bot_with_desktop_ui(
             with contextlib.suppress(Exception):
                 fn()
 
+    win: Any = None
     try:
-        win = AgyBotDesktopWindow(
+        win = _WebViewDesktopApp(
             app=app,
             log_handler=log_handler,
             webui_url=webui_url,
@@ -2106,8 +2316,19 @@ def run_bot_with_desktop_ui(
             on_request_stop=_trigger_stop,
         )
     except Exception as exc:
-        logger.warning("无法初始化桌面控制台界面，自动回退到命令行模式: %s", exc)
-        return False
+        logger.debug("Edge WebView2 桌面端不可用 (%s)，回退到 Tkinter 控制台界面", exc)
+        try:
+            win = AgyBotDesktopWindow(
+                app=app,
+                log_handler=log_handler,
+                webui_url=webui_url,
+                work_dir=work_dir,
+                log_file_path=log_file_path,
+                on_request_stop=_trigger_stop,
+            )
+        except Exception as tk_exc:
+            logger.warning("无法初始化桌面控制台界面，自动回退到命令行模式: %s", tk_exc)
+            return False
 
     def _bot_thread() -> None:
         try:
