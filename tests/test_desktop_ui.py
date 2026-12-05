@@ -115,7 +115,7 @@ class DesktopUiHelpersTest(unittest.TestCase):
                 self.assertEqual(win._theme_mode, "light")
                 win.toggle_theme()
                 self.assertEqual(win._theme_mode, "dark")
-                self.assertEqual(win._log_text.cget("bg"), "#15171d")
+                self.assertEqual(win._log_text.cget("bg"), "#0b1222")
                 win.toggle_theme()
                 self.assertEqual(win._theme_mode, "light")
                 self.assertEqual(win._log_text.cget("bg"), "#ffffff")

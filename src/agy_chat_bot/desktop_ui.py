@@ -215,15 +215,15 @@ def apply_windows_titlebar_theme(hwnd: int, *, dark: bool = False) -> bool:
 
         # COLORREF is 0x00BBGGRR
         if dark:
-            # Antigravity Desktop Dark UI (#111216 caption, #F3F4F6 text, #232630 border)
-            caption_ref = 0x00161211
-            text_ref = 0x00F6F4F3
-            border_ref = 0x00302623
+            # Deep Midnight Black-Blue (#080D1A caption, #F8FAFC text, #18243D border)
+            caption_ref = 0x001A0D08
+            text_ref = 0x00FCFAF8
+            border_ref = 0x003D2418
         else:
-            # Crisp Studio Light UI (#FFFFFF caption, #111318 text, #E2E6EF border)
+            # Crisp Pure White Studio Light (#FFFFFF caption, #0F172A text, #E5E8F0 border)
             caption_ref = 0x00FFFFFF
-            text_ref = 0x00181311
-            border_ref = 0x00EFE6E2
+            text_ref = 0x002A170F
+            border_ref = 0x00F0E8E5
 
         val_caption = ctypes.c_uint(caption_ref)
         dwmapi.DwmSetWindowAttribute(
@@ -412,53 +412,59 @@ _THEMES: dict[str, dict[str, str]] = {
         "scroll_thumb": "#cbd5e1",
         "scroll_active": "#94a3b8",
         "field_wave": "#eef1f7",
+        "aurora_core": "#94a3b8",
+        "aurora_mid": "#cbd5e1",
+        "aurora_edge": "#e2e8f0",
         "poly_base": "#cbd2df",
         "poly_active": "#64748b",
         "poly_link": "#dce2ee",
     },
     "dark": {
         "mode": "dark",
-        "bg": "#111216",
-        "bg_soft": "#0b0c0f",
-        "surface": "#15171d",
-        "well": "#1a1c24",
-        "well_hover": "#232631",
-        "border": "#232630",
-        "border_hi": "#3a4052",
-        "shadow_far": "#0b0c0f",
-        "shadow_mid": "#0e1015",
-        "shadow_near": "#14161e",
-        "ink": "#f8fafc",
+        "bg": "#080d1a",            # Deep midnight black-blue sidebar & chrome
+        "bg_soft": "#050811",       # Abyssal midnight black-blue canvas
+        "surface": "#0b1222",       # Elevated midnight blue-black console panel
+        "well": "#101a2e",          # Recessed navy-slate well & search input
+        "well_hover": "#172540",
+        "border": "#18243d",        # Subtle cool navy hairline
+        "border_hi": "#2d436e",
+        "shadow_far": "#050811",
+        "shadow_mid": "#070c18",
+        "shadow_near": "#0e172b",
+        "ink": "#f8fafc",           # Crisp ice-white primary text
         "ink_hover": "#ffffff",
-        "ink_2": "#e2e8f0",
-        "muted": "#94a3b8",
-        "dim": "#6b7280",
+        "ink_2": "#dce6f7",         # High-legibility cool-white log text
+        "muted": "#8aa0c4",         # Refined slate-blue secondary text
+        "dim": "#52678a",           # Quiet midnight timestamps
         "white": "#ffffff",
         "btn_pri_bg": "#f1f5f9",
         "btn_pri_hover": "#ffffff",
         "btn_pri_press": "#cbd5e1",
-        "btn_pri_fg": "#0b0c0f",
+        "btn_pri_fg": "#050811",
         "btn_pri_sheen": "#ffffff",
-        "btn_sec_bg": "#161820",
-        "btn_sec_hover": "#1f222d",
-        "btn_sec_press": "#11131a",
-        "btn_sec_border": "#2a2f3d",
-        "btn_sec_fg": "#e2e8f0",
+        "btn_sec_bg": "#0e172b",
+        "btn_sec_hover": "#16233d",
+        "btn_sec_press": "#0a1120",
+        "btn_sec_border": "#1e2e4d",
+        "btn_sec_fg": "#dce6f7",
         "btn_sec_fg_hover": "#ffffff",
         "seg_pill_bg": "#f1f5f9",
-        "seg_pill_fg": "#0b0c0f",
-        "seg_pill_shadow": "#090a0d",
+        "seg_pill_fg": "#050811",
+        "seg_pill_shadow": "#050811",
         "logo_bg": "#f1f5f9",
-        "logo_fg": "#0b0c0f",
+        "logo_fg": "#050811",
         "ok": "#34d399",
-        "warn_bg": "#2e2412",
+        "warn_bg": "#2b2110",
         "warn_fg": "#fbbf24",
-        "err_bg": "#32161a",
+        "err_bg": "#31141c",
         "err_fg": "#f87171",
         "msg_err_fg": "#fca5a5",
-        "scroll_thumb": "#2c303d",
-        "scroll_active": "#4a5064",
-        "field_wave": "#1d2029",
+        "scroll_thumb": "#1e2e4d",
+        "scroll_active": "#3b5687",
+        "field_wave": "#162238",
+        "aurora_core": "#ffffff",   # Clinging white aurora backlight core
+        "aurora_mid": "#9ec5fe",    # Soft ice-white outer aurora scatter
+        "aurora_edge": "#1e3a6e",   # Deep blue-white edge falloff
         "poly_base": "#4b5263",
         "poly_active": "#cbd5e1",
         "poly_link": "#2c3140",
@@ -1055,20 +1061,21 @@ class AgyBotDesktopWindow:
 
         self._draw_logo_emblem()
         self._lbl_brand.configure(bg=th["bg"], fg=th["ink"])
-        self._pill_wrap.configure(bg=th["well"], highlightbackground=th["border"])
-        self._pulse_dot.configure(bg=th["well"])
-        self._status_pill.configure(bg=th["well"], fg=th["ink"] if self._runtime_state in ("running", "error") else th["muted"])
+        self._pulse_dot.configure(bg=th["bg"])
+        self._status_pill.configure(bg=th["bg"], fg=th["ink"] if self._runtime_state in ("running", "error") else th["muted"])
         self._sub_meta.configure(bg=th["bg"], fg=th["muted"])
 
         for btn in self._anim_buttons:
-            btn.set_theme(th, th["bg"])
+            btn.set_theme(th, th["bg"] if btn._parent_bg_role == "bg" else th["bg_soft"])
         for seg in self._anim_segments:
-            seg.set_theme(th, th["bg"])
+            seg.set_theme(th, th["bg_soft"])
 
-        self._field_cv.configure(bg=th["border"])
+        self._refresh_nav_items()
+        self._aurora_cv.configure(bg=th["bg_soft"])
+        self._rail_aurora_cv.configure(bg=th["border"])
         self._lbl_url.configure(bg=th["bg"], fg=th["muted"])
-        self._lbl_platforms.configure(bg=th["surface"], fg=th["ink"])
-        self._lbl_ext.configure(bg=th["surface"], fg=th["muted"])
+        self._lbl_platforms.configure(bg=th["bg"], fg=th["ink"])
+        self._lbl_ext.configure(bg=th["bg"], fg=th["muted"])
 
         search_bg = th["well"] if self._search_has_placeholder else th["surface"]
         self._search_wrap.configure(bg=search_bg, highlightbackground=th["border"])
@@ -1305,212 +1312,242 @@ class AgyBotDesktopWindow:
         self._w_cards.append((outer, mid, rim, inner))
         return outer, inner
 
+    def _refresh_nav_items(self) -> None:
+        th = self._theme
+        for key, row_f, bar_f, lbl in self._nav_items:
+            active = key == self._tag_filter
+            bg = th["well"] if active else th["bg"]
+            fg = th["ink"] if active else th["muted"]
+            bar_col = th["ink"] if active else bg
+            row_f.configure(bg=bg)
+            bar_f.configure(bg=bar_col)
+            lbl.configure(bg=bg, fg=fg, font=(self._font_ui, 10, "bold" if active else "normal"))
+
+    def _on_aurora_resize(self, e: Any) -> None:
+        w = max(80, int(e.width))
+        h = max(80, int(e.height))
+        pad = 12
+        self._log_shell.place(x=pad, y=pad, width=max(40, w - pad * 2), height=max(40, h - pad * 2))
+        self._draw_antigravity_field(0.0)
+
     def _build_ui(self) -> None:
         tk = self._tk
         ttk = self._ttk
         th = self._theme
 
-        # Main window container (native OS border & DWM rounded corners — zero clipping!)
+        # Main 2-column split shell: Left Control Rail + Right Aurora-Backlit Console Stage
         shell = tk.Frame(self.root, bg=th["bg_soft"])
         shell.pack(fill="both", expand=True)
         self._w_bg_soft.append(shell)
 
-        # ===== 1. Crisp Antigravity Header =====
-        header = tk.Frame(shell, bg=th["bg"], padx=22, pady=13)
-        header.pack(fill="x")
-        self._w_bg.append(header)
+        # =====================================================================
+        # LEFT COLUMN: Clean Architectural Control Sidebar (248px)
+        # =====================================================================
+        sidebar = tk.Frame(shell, bg=th["bg"], width=248, padx=18, pady=18)
+        sidebar.pack(side="left", fill="y")
+        sidebar.pack_propagate(False)
+        self._w_bg.append(sidebar)
 
-        left_hdr = tk.Frame(header, bg=th["bg"])
-        left_hdr.pack(side="left", fill="y")
-        self._w_bg.append(left_hdr)
+        # Clinging vertical aurora accent rail between sidebar and main stage
+        self._rail_aurora_cv = tk.Canvas(shell, width=2, bg=th["border"], highlightthickness=0, bd=0)
+        self._rail_aurora_cv.pack(side="left", fill="y")
 
-        # Crisp native ClearType Google Sans 'A' emblem (no jagged GDI polygon)
-        self._logo_box = tk.Frame(left_hdr, bg=th["logo_bg"], width=38, height=38)
-        self._logo_box.pack(side="left", padx=(0, 14), pady=2)
+        # 1. Brand Header
+        brand_row = tk.Frame(sidebar, bg=th["bg"])
+        brand_row.pack(fill="x", pady=(0, 14))
+        self._w_bg.append(brand_row)
+
+        self._logo_box = tk.Frame(brand_row, bg=th["logo_bg"], width=36, height=36)
+        self._logo_box.pack(side="left", padx=(0, 12))
         self._logo_box.pack_propagate(False)
         self._logo_lbl = tk.Label(
             self._logo_box,
             text="A",
             bg=th["logo_bg"],
             fg=th["logo_fg"],
-            font=(self._font_ui, 17, "bold"),
+            font=(self._font_ui, 16, "bold"),
         )
         self._logo_lbl.pack(expand=True)
 
-        title_col = tk.Frame(left_hdr, bg=th["bg"])
-        title_col.pack(side="left")
-        self._w_bg.append(title_col)
-
-        title_row = tk.Frame(title_col, bg=th["bg"])
-        title_row.pack(anchor="w")
-        self._w_bg.append(title_row)
+        brand_txt = tk.Frame(brand_row, bg=th["bg"])
+        brand_txt.pack(side="left", fill="x", expand=True)
+        self._w_bg.append(brand_txt)
 
         self._lbl_brand = tk.Label(
-            title_row,
+            brand_txt,
             text="Agy Chat Bot",
             bg=th["bg"],
             fg=th["ink"],
-            font=(self._font_ui, 15, "bold"),
+            font=(self._font_ui, 13, "bold"),
+            anchor="w",
         )
-        self._lbl_brand.pack(side="left")
+        self._lbl_brand.pack(fill="x")
 
-        # Minimal status badge with ClearType breathing dot
-        pill_wrap = tk.Frame(
-            title_row,
-            bg=th["well"],
-            highlightbackground=th["border"],
-            highlightthickness=1,
-            padx=10,
-            pady=2,
-        )
-        pill_wrap.pack(side="left", padx=(12, 0))
-        self._pill_wrap = pill_wrap
-        self._pulse_dot = tk.Label(
-            pill_wrap,
-            text="●",
-            bg=th["well"],
-            fg=th["ok"],
-            font=(self._font_ui, 9),
-        )
-        self._pulse_dot.pack(side="left", padx=(0, 5))
-        self._status_pill = tk.Label(
-            pill_wrap,
-            text="启动中",
-            bg=th["well"],
-            fg=th["ink"],
-            font=(self._font_ui, 9, "bold"),
-        )
-        self._status_pill.pack(side="left")
+        status_line = tk.Frame(brand_txt, bg=th["bg"])
+        status_line.pack(fill="x", pady=(2, 0))
+        self._w_bg.append(status_line)
 
-        self._sub_meta = tk.Label(
-            title_col,
-            text="运行 00:00:00",
-            bg=th["bg"],
-            fg=th["muted"],
-            font=(self._font_ui, 9),
-        )
-        self._sub_meta.pack(anchor="w", pady=(2, 0))
+        self._pulse_dot = tk.Label(status_line, text="●", bg=th["bg"], fg=th["ok"], font=(self._font_ui, 8))
+        self._pulse_dot.pack(side="left", padx=(0, 4))
+        self._status_pill = tk.Label(status_line, text="启动中", bg=th["bg"], fg=th["ink"], font=(self._font_ui, 9, "bold"))
+        self._status_pill.pack(side="left", padx=(0, 8))
+        self._sub_meta = tk.Label(status_line, text="00:00:00", bg=th["bg"], fg=th["muted"], font=(self._font_ui, 9))
+        self._sub_meta.pack(side="left")
 
-        # Crisp Native ClearType Header Action Buttons (WebUI URL directly beside Enter WebUI)
-        right_hdr = tk.Frame(header, bg=th["bg"])
-        right_hdr.pack(side="right", fill="y", pady=(2, 0))
-        self._w_bg.append(right_hdr)
-
-        self._btn_theme = _AntigravityPillButton(
-            right_hdr,
-            tk_mod=tk,
-            text="日间 ☀" if self._theme_mode == "dark" else "夜间 ☾",
-            command=lambda: self.toggle_theme(animate=True),
-            parent_bg=th["bg"],
-            variant="ghost",
-            font=(self._font_ui, 9, "bold"),
-            height=34,
-            padx=12,
-            shadow=False,
-            theme=th,
-        )
-        self._btn_theme.widget.pack(side="left", padx=(0, 10))
-
-        self._lbl_url = tk.Label(
-            right_hdr,
-            text=self._webui_url,
-            bg=th["bg"],
-            fg=th["muted"],
-            font=(self._font_ui, 9, "underline"),
-            cursor="hand2",
-        )
-        self._lbl_url.pack(side="left", padx=(0, 10))
-        self._lbl_url.bind("<Button-1>", lambda _e: self._open_webui())
-        self._lbl_url.bind("<Enter>", lambda _e: self._lbl_url.configure(fg=self._theme["ink"]))
-        self._lbl_url.bind("<Leave>", lambda _e: self._lbl_url.configure(fg=self._theme["muted"]))
-
+        # 2. Primary WebUI Entry + Clickable URL right beside/underneath
         self._btn_open_webui = _AntigravityPillButton(
-            right_hdr,
+            sidebar,
             tk_mod=tk,
             text="进入 WebUI  ↗",
             command=self._open_webui,
             parent_bg=th["bg"],
             variant="black",
             font=(self._font_ui, 10, "bold"),
-            height=34,
-            padx=18,
-            shadow=True,
+            height=36,
+            padx=16,
+            shadow=False,
             theme=th,
         )
-        self._btn_open_webui.widget.pack(side="left", padx=(0, 8))
+        self._btn_open_webui._parent_bg_role = "bg"
+        self._btn_open_webui.widget.pack(fill="x", pady=(2, 6))
+
+        self._lbl_url = tk.Label(
+            sidebar,
+            text=self._webui_url,
+            bg=th["bg"],
+            fg=th["muted"],
+            font=(self._font_ui, 9, "underline"),
+            cursor="hand2",
+            anchor="w",
+        )
+        self._lbl_url.pack(fill="x", pady=(0, 14))
+        self._lbl_url.bind("<Button-1>", lambda _e: self._open_webui())
+        self._lbl_url.bind("<Enter>", lambda _e: self._lbl_url.configure(fg=self._theme["ink"]))
+        self._lbl_url.bind("<Leave>", lambda _e: self._lbl_url.configure(fg=self._theme["muted"]))
+
+        sep_s1 = tk.Frame(sidebar, bg=th["border"], height=1)
+        sep_s1.pack(fill="x", pady=(0, 12))
+        self._w_border_frames.append(sep_s1)
+
+        # 3. Clients & Extensions Summary
+        lbl_plat_k = tk.Label(sidebar, text="Clients", bg=th["bg"], fg=th["dim"], font=(self._font_ui, 9, "bold"), anchor="w")
+        lbl_plat_k.pack(fill="x", pady=(0, 4))
+        self._w_lbl_dim_bg.append(lbl_plat_k)
+
+        self._lbl_platforms = tk.Label(
+            sidebar,
+            text="等待连接...",
+            bg=th["bg"],
+            fg=th["ink"],
+            font=(self._font_ui, 10, "bold"),
+            anchor="w",
+            justify="left",
+            wraplength=208,
+        )
+        self._lbl_platforms.pack(fill="x")
+
+        self._lbl_ext = tk.Label(
+            sidebar,
+            text="",
+            bg=th["bg"],
+            fg=th["muted"],
+            font=(self._font_ui, 9),
+            anchor="w",
+        )
+        self._lbl_ext.pack(fill="x", pady=(4, 14))
+
+        sep_s2 = tk.Frame(sidebar, bg=th["border"], height=1)
+        sep_s2.pack(fill="x", pady=(0, 12))
+        self._w_border_frames.append(sep_s2)
+
+        # 4. Module Filter Vertical Navigation (clean left-accent indicator)
+        lbl_nav_k = tk.Label(sidebar, text="Modules", bg=th["bg"], fg=th["dim"], font=(self._font_ui, 9, "bold"), anchor="w")
+        lbl_nav_k.pack(fill="x", pady=(0, 6))
+        self._w_lbl_dim_bg.append(lbl_nav_k)
+
+        self._nav_items: list[tuple[str, Any, Any, Any]] = []
+        for key, label in [("all", "全部模块"), ("tool", "工具调用"), ("mcp", "MCP"), ("subagent", "子代理"), ("plugin", "插件")]:
+            row_f = tk.Frame(sidebar, bg=th["bg"], cursor="hand2")
+            row_f.pack(fill="x", pady=1)
+            bar_f = tk.Frame(row_f, bg=th["bg"], width=3)
+            bar_f.pack(side="left", fill="y", pady=4)
+            lbl = tk.Label(row_f, text=label, bg=th["bg"], fg=th["muted"], font=(self._font_ui, 10), anchor="w", padx=10, pady=6, cursor="hand2")
+            lbl.pack(side="left", fill="x", expand=True)
+            for w in (row_f, bar_f, lbl):
+                w.bind("<Button-1>", lambda _e, k=key: self._set_tag_filter(k))
+            self._nav_items.append((key, row_f, bar_f, lbl))
+        self._refresh_nav_items()
+
+        # 5. Bottom Sidebar Actions (Theme + Log Dir + Stop)
+        sb_foot = tk.Frame(sidebar, bg=th["bg"])
+        sb_foot.pack(side="bottom", fill="x", pady=(10, 0))
+        self._w_bg.append(sb_foot)
+
+        self._btn_theme = _AntigravityPillButton(
+            sb_foot,
+            tk_mod=tk,
+            text="日间 ☀" if self._theme_mode == "dark" else "夜间 ☾",
+            command=lambda: self.toggle_theme(animate=True),
+            parent_bg=th["bg"],
+            variant="white",
+            font=(self._font_ui, 9, "bold"),
+            height=32,
+            padx=12,
+            shadow=False,
+            theme=th,
+        )
+        self._btn_theme._parent_bg_role = "bg"
+        self._btn_theme.widget.pack(fill="x", pady=(0, 8))
+
+        sb_btn_row = tk.Frame(sb_foot, bg=th["bg"])
+        sb_btn_row.pack(fill="x")
+        self._w_bg.append(sb_btn_row)
 
         self._btn_open_dir = _AntigravityPillButton(
-            right_hdr,
+            sb_btn_row,
             tk_mod=tk,
             text="日志目录",
             command=self._open_log_dir,
             parent_bg=th["bg"],
-            variant="white",
+            variant="ghost",
             font=(self._font_ui, 9),
-            height=34,
-            padx=14,
-            shadow=True,
+            height=30,
+            padx=8,
+            shadow=False,
             theme=th,
         )
-        self._btn_open_dir.widget.pack(side="left", padx=(0, 8))
+        self._btn_open_dir._parent_bg_role = "bg"
+        self._btn_open_dir.widget.pack(side="left", fill="x", expand=True, padx=(0, 4))
 
         self._btn_stop = _AntigravityPillButton(
-            right_hdr,
+            sb_btn_row,
             tk_mod=tk,
             text="停止退出",
             command=self._handle_close_request,
             parent_bg=th["bg"],
-            variant="white",
+            variant="ghost",
             font=(self._font_ui, 9),
-            height=34,
-            padx=14,
-            shadow=True,
+            height=30,
+            padx=8,
+            shadow=False,
             theme=th,
         )
-        self._btn_stop.widget.pack(side="left")
+        self._btn_stop._parent_bg_role = "bg"
+        self._btn_stop.widget.pack(side="left", fill="x", expand=True, padx=(4, 0))
 
-        self._anim_buttons.extend([self._btn_theme, self._btn_open_webui, self._btn_open_dir, self._btn_stop])
+        self._anim_buttons.extend([self._btn_open_webui, self._btn_theme, self._btn_open_dir, self._btn_stop])
 
-        # ===== Ultra-Crisp 2px Animated Horizon Beam (Zero Jagged GDI Diagonal Lines) =====
-        self._field_cv = tk.Canvas(shell, height=2, bg=th["border"], highlightthickness=0, bd=0)
-        self._field_cv.pack(fill="x")
+        # =====================================================================
+        # RIGHT COLUMN: Spacious Filter Bar + Clinging White Aurora Log Console
+        # =====================================================================
+        main_col = tk.Frame(shell, bg=th["bg_soft"])
+        main_col.pack(side="left", fill="both", expand=True)
+        self._w_bg_soft.append(main_col)
 
-        # ===== 2. Clean Single-Row Clients Status Bar =====
-        strip = tk.Frame(shell, bg=th["bg_soft"], padx=22, pady=10)
-        strip.pack(fill="x")
-        self._w_bg_soft.append(strip)
-
-        plat_wrap, plat_box = self._make_ag_card(strip, padx=14, pady=9)
-        plat_wrap.pack(side="left", fill="x", expand=True)
-        lbl_plat_k = tk.Label(plat_box, text="Clients", bg=th["surface"], fg=th["dim"], font=(self._font_ui, 9, "bold"))
-        lbl_plat_k.pack(side="left", padx=(0, 10))
-        self._w_lbl_dim_surface.append(lbl_plat_k)
-        self._lbl_platforms = tk.Label(
-            plat_box,
-            text="等待连接...",
-            bg=th["surface"],
-            fg=th["ink"],
-            font=(self._font_ui, 10, "bold"),
-            anchor="w",
-        )
-        self._lbl_platforms.pack(side="left", fill="x", expand=True)
-
-        self._lbl_ext = tk.Label(
-            plat_box,
-            text="",
-            bg=th["surface"],
-            fg=th["muted"],
-            font=(self._font_ui, 9),
-        )
-        self._lbl_ext.pack(side="right", padx=(10, 0))
-
-        # ===== 3. Crisp Underline Sliding Filter Toolbar =====
-        toolbar = tk.Frame(shell, bg=th["bg"], padx=22, pady=8)
+        # Slim Top Filter Bar (plenty of breathing room — zero button clipping!)
+        toolbar = tk.Frame(main_col, bg=th["bg_soft"], padx=22, pady=12)
         toolbar.pack(fill="x")
-        self._w_bg.append(toolbar)
-        sep2 = tk.Frame(shell, bg=th["border"], height=1)
-        sep2.pack(fill="x")
-        self._w_border_frames.append(sep2)
+        self._w_bg_soft.append(toolbar)
 
         self._seg_level = _SlidingSegmentedControl(
             toolbar,
@@ -1518,33 +1555,18 @@ class AgyBotDesktopWindow:
             items=[("ALL", "全部"), ("INFO", "Info"), ("WARNING", "Warn"), ("ERROR", "Error")],
             initial_key="ALL",
             on_change=self._set_level_filter,
-            parent_bg=th["bg"],
-            font=(self._font_ui, 9, "bold"),
+            parent_bg=th["bg_soft"],
+            font=(self._font_ui, 10, "bold"),
             height=30,
-            padx=10,
+            padx=11,
             theme=th,
         )
-        self._seg_level.widget.pack(side="left", padx=(0, 14))
+        self._seg_level.widget.pack(side="left")
+        self._anim_segments.append(self._seg_level)
 
-        self._seg_tag = _SlidingSegmentedControl(
-            toolbar,
-            tk_mod=tk,
-            items=[("all", "全部标签"), ("tool", "工具"), ("mcp", "MCP"), ("subagent", "子代理"), ("plugin", "插件")],
-            initial_key="all",
-            on_change=self._set_tag_filter,
-            parent_bg=th["bg"],
-            font=(self._font_ui, 9),
-            height=30,
-            padx=10,
-            theme=th,
-        )
-        self._seg_tag.widget.pack(side="left")
-
-        self._anim_segments.extend([self._seg_level, self._seg_tag])
-
-        right_tb = tk.Frame(toolbar, bg=th["bg"])
+        right_tb = tk.Frame(toolbar, bg=th["bg_soft"])
         right_tb.pack(side="right")
-        self._w_bg.append(right_tb)
+        self._w_bg_soft.append(right_tb)
 
         search_wrap = tk.Frame(
             right_tb,
@@ -1578,7 +1600,7 @@ class AgyBotDesktopWindow:
             tk_mod=tk,
             text="滚底: 开",
             command=self._toggle_autoscroll,
-            parent_bg=th["bg"],
+            parent_bg=th["bg_soft"],
             variant="white",
             font=(self._font_ui, 9),
             height=30,
@@ -1586,6 +1608,7 @@ class AgyBotDesktopWindow:
             shadow=False,
             theme=th,
         )
+        self._btn_autoscroll._parent_bg_role = "bg_soft"
         self._btn_autoscroll.widget.pack(side="left", padx=(0, 6))
 
         self._btn_pause = _AntigravityPillButton(
@@ -1593,7 +1616,7 @@ class AgyBotDesktopWindow:
             tk_mod=tk,
             text="暂停",
             command=self._toggle_pause,
-            parent_bg=th["bg"],
+            parent_bg=th["bg_soft"],
             variant="white",
             font=(self._font_ui, 9),
             height=30,
@@ -1601,6 +1624,7 @@ class AgyBotDesktopWindow:
             shadow=False,
             theme=th,
         )
+        self._btn_pause._parent_bg_role = "bg_soft"
         self._btn_pause.widget.pack(side="left", padx=(0, 6))
 
         self._btn_clear = _AntigravityPillButton(
@@ -1608,7 +1632,7 @@ class AgyBotDesktopWindow:
             tk_mod=tk,
             text="清空",
             command=self._clear_log_view,
-            parent_bg=th["bg"],
+            parent_bg=th["bg_soft"],
             variant="ghost",
             font=(self._font_ui, 9),
             height=30,
@@ -1616,36 +1640,41 @@ class AgyBotDesktopWindow:
             shadow=False,
             theme=th,
         )
+        self._btn_clear._parent_bg_role = "bg_soft"
         self._btn_clear.widget.pack(side="left")
 
         self._anim_buttons.extend([self._btn_autoscroll, self._btn_pause, self._btn_clear])
 
-        # ===== 4. Clean Opaque Footer (packed before expanding log card) =====
-        footer = tk.Frame(shell, bg=th["bg"], padx=22, pady=8)
+        # Minimal Footer (packed before expanding aurora console)
+        footer = tk.Frame(main_col, bg=th["bg_soft"], padx=22, pady=7)
         footer.pack(fill="x", side="bottom")
-        self._w_bg.append(footer)
-        sep3 = tk.Frame(shell, bg=th["border"], height=1)
-        sep3.pack(fill="x", side="bottom")
-        self._w_border_frames.append(sep3)
+        self._w_bg_soft.append(footer)
 
         log_hint = str(self._log_file_path) if self._log_file_path else str(self._work_dir / "bot.log")
         self._lbl_footer_left = tk.Label(
             footer,
             text=f"Log  {log_hint}",
-            bg=th["bg"],
+            bg=th["bg_soft"],
             fg=th["dim"],
             font=(self._font_ui, 9),
         )
         self._lbl_footer_left.pack(side="left")
         self._w_lbl_dim_bg.append(self._lbl_footer_left)
 
-        # ===== 5. Elevated Log Console Card =====
-        log_outer = tk.Frame(shell, bg=th["bg_soft"], padx=22, pady=13)
-        log_outer.pack(fill="both", expand=True)
-        self._w_bg_soft.append(log_outer)
+        # Clinging White Aurora Backlight Container around Log Console
+        aurora_host = tk.Frame(main_col, bg=th["bg_soft"], padx=10, pady=2)
+        aurora_host.pack(fill="both", expand=True)
+        self._w_bg_soft.append(aurora_host)
 
-        log_sh1, text_frame = self._make_ag_card(log_outer, padx=0, pady=0)
-        log_sh1.pack(fill="both", expand=True)
+        self._aurora_cv = tk.Canvas(aurora_host, bg=th["bg_soft"], highlightthickness=0, bd=0)
+        self._aurora_cv.pack(fill="both", expand=True)
+
+        self._log_shell = tk.Frame(self._aurora_cv, bg=th["border"], padx=1, pady=1)
+        self._w_border_frames.append(self._log_shell)
+
+        text_frame = tk.Frame(self._log_shell, bg=th["surface"])
+        text_frame.pack(fill="both", expand=True)
+        self._w_surface.append(text_frame)
 
         self._log_text = tk.Text(
             text_frame,
@@ -1675,6 +1704,7 @@ class AgyBotDesktopWindow:
         scrollbar.pack(side="right", fill="y", padx=(0, 3), pady=8)
         self._log_text.pack(side="left", fill="both", expand=True)
 
+        self._aurora_cv.bind("<Configure>", self._on_aurora_resize)
         self._apply_log_tags()
 
         self._ctx_menu = tk.Menu(
@@ -1704,31 +1734,72 @@ class AgyBotDesktopWindow:
         self._mouse_vy = 0.0
 
     def _draw_antigravity_field(self, dt: float = 0.024) -> None:
-        """Render smooth ClearType breathing status dot and pixel-sharp 2px gliding horizon beam."""
+        """Render breathing status dot and clinging white aurora backlight hugging the console panel."""
         th = self._theme
-        # 1. Smooth ClearType breathing dot (no jagged GDI oval)
+        is_dark = th["mode"] == "dark"
+
+        # 1. Smooth ClearType breathing dot
         if self._runtime_state == "running":
             pulse = 0.65 + 0.35 * math.sin(self._anim_phase * 1.8)
-            dot_col = _lerp_hex(th["well"], th["ok"], pulse)
+            dot_col = _lerp_hex(th["bg"], th["ok"], pulse)
         elif self._runtime_state == "starting":
             blink = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(self._anim_phase * 2.6))
-            dot_col = _lerp_hex(th["well"], th["ink"], blink)
+            dot_col = _lerp_hex(th["bg"], th["ink"], blink)
         else:
             dot_col = th["err_fg"]
         with contextlib.suppress(Exception):
             self._pulse_dot.configure(fg=dot_col)
 
-        # 2. Pixel-sharp 2px gliding horizon light beam (100% horizontal, zero GDI aliasing)
-        fc = self._field_cv
-        w = fc.winfo_width()
-        if w < 60:
-            return
-        fc.delete("all")
-        pos = ((self._anim_phase * 0.14) % 1.35) - 0.175
-        beam_w = max(90.0, w * (0.18 + self._flow_boost * 0.14))
-        cx = pos * w
-        beam_col = _lerp_hex(th["border"], th["ink"], 0.22 + self._flow_boost * 0.45)
-        fc.create_rectangle(cx - beam_w * 0.5, 0, cx + beam_w * 0.5, 2, fill=beam_col, outline="")
+        # 2. Clinging White Aurora Backlight around the Log Console Panel
+        ac = self._aurora_cv
+        w = ac.winfo_width()
+        h = ac.winfo_height()
+        if w >= 80 and h >= 80:
+            ac.delete("all")
+            pad = 12
+            boost = self._flow_boost
+            breath = 0.5 + 0.5 * math.sin(self._anim_phase * 0.9)
+
+            if is_dark:
+                # 6 feathered outward halo rings clinging to all 4 edges of the console card
+                # (deep black-blue canvas -> soft ice-white aurora rim)
+                for step in range(pad, 0, -2):
+                    fall = (1.0 - step / float(pad + 1)) ** 1.85
+                    alpha = min(1.0, fall * (0.30 + 0.14 * breath + 0.28 * boost))
+                    col = _lerp_hex(th["bg_soft"], th["aurora_mid"], alpha)
+                    ac.create_rectangle(pad - step, pad - step, w - pad + step, h - pad + step, fill=col, outline="")
+
+                # Two travelling white-aurora light crests clinging along top & bottom edges
+                top_pos = 0.5 + 0.38 * math.sin(self._anim_phase * 0.55)
+                bot_pos = 0.5 - 0.38 * math.cos(self._anim_phase * 0.45)
+                crest_w = max(140.0, (w - pad * 2) * (0.34 + 0.12 * boost))
+
+                for layer, spread, strength in ((5, 1.0, 0.24), (3, 0.72, 0.44), (1, 0.46, 0.85)):
+                    hw = crest_w * 0.5 * spread
+                    tx = pad + top_pos * (w - pad * 2)
+                    bx = pad + bot_pos * (w - pad * 2)
+                    c_white = _lerp_hex(th["bg_soft"], th["aurora_core"], min(1.0, strength * (0.72 + 0.28 * breath + 0.25 * boost)))
+                    # Top clinging white aurora crest
+                    ac.create_rectangle(max(pad, tx - hw), pad - layer, min(w - pad, tx + hw), pad, fill=c_white, outline="")
+                    # Bottom clinging white aurora crest
+                    ac.create_rectangle(max(pad, bx - hw), h - pad, min(w - pad, bx + hw), h - pad + layer, fill=c_white, outline="")
+            else:
+                # Day mode: whisper-soft clean ambient elevation shadow around the pure-white console
+                for step in (6, 4, 2):
+                    t_s = (7 - step) / 7.0
+                    col = _lerp_hex(th["bg_soft"], th["border"], t_s * 0.32)
+                    ac.create_rectangle(pad - step, pad - step + 1, w - pad + step, h - pad + step + 2, fill=col, outline="")
+
+        # 3. Vertical clinging white aurora shimmer on the sidebar divider rail
+        rc = self._rail_aurora_cv
+        rh = rc.winfo_height()
+        if rh >= 60:
+            rc.delete("all")
+            if is_dark:
+                ry = (0.5 + 0.36 * math.sin(self._anim_phase * 0.65)) * rh
+                bh = max(90.0, rh * 0.28)
+                rc.create_rectangle(0, ry - bh * 0.6, 2, ry + bh * 0.6, fill=_lerp_hex(th["border"], th["aurora_mid"], 0.45), outline="")
+                rc.create_rectangle(0, ry - bh * 0.25, 2, ry + bh * 0.25, fill=_lerp_hex(th["border"], th["aurora_core"], 0.75), outline="")
 
     def _schedule_anim_frame(self) -> None:
         if self._closing:
@@ -1830,7 +1901,7 @@ class AgyBotDesktopWindow:
 
     def _set_tag_filter(self, tag: str) -> None:
         self._tag_filter = tag
-        self._seg_tag.select(tag, animate=True)
+        self._refresh_nav_items()
         self._reload_all_logs()
 
     def _on_search_changed(self) -> None:
@@ -1930,7 +2001,7 @@ class AgyBotDesktopWindow:
         if self._closing:
             return
         uptime_str = format_uptime(time.time() - self._started_at)
-        self._sub_meta.configure(text=f"运行 {uptime_str}")
+        self._sub_meta.configure(text=uptime_str)
 
         th = self._theme
         if self._runtime_state == "running":
