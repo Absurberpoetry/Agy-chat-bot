@@ -2722,6 +2722,10 @@
     position: relative;
     z-index: 1;
   }
+  :root {
+    --day-ax: 15%; --day-ay: 18%; --day-arx: 30%; --day-ary: 32%; --day-ah: 124;
+    --day-bx: 85%; --day-by: 82%; --day-brx: 30%; --day-bry: 32%; --day-bh: 282;
+  }
   [data-theme="light"] .cfg-sheet::before,
   [data-theme="light"] .studio-left::before,
   [data-theme="light"] .studio-right::before,
@@ -2733,58 +2737,32 @@
   [data-theme="light"] .rel-inspector::before {
     content: "";
     position: absolute;
-    inset: -12%;
+    inset: -6%;
     z-index: 0;
     pointer-events: none;
-    /* Two opposite-corner pastel clouds separated by generous pure-white space */
+    /* Two live color-wheel pastel clouds separated by generous pure-white space */
     background:
-      radial-gradient(ellipse 38% 32% at 14% 24%, rgba(255, 134, 128, 0.26) 0%, rgba(255, 255, 255, 0) 64%),
-      radial-gradient(ellipse 36% 30% at 86% 78%, rgba(108, 212, 255, 0.26) 0%, rgba(255, 255, 255, 0) 64%);
-    will-change: transform, filter;
-    animation: agCloudFlowA 22s ease-in-out infinite;
+      radial-gradient(ellipse var(--day-arx) var(--day-ary) at var(--day-ax) var(--day-ay),
+        hsla(var(--day-ah), 86%, 71%, 0.32) 0%,
+        hsla(var(--day-ah), 82%, 78%, 0.15) 46%,
+        rgba(255, 255, 255, 0) 76%),
+      radial-gradient(ellipse var(--day-brx) var(--day-bry) at var(--day-bx) var(--day-by),
+        hsla(var(--day-bh), 86%, 71%, 0.32) 0%,
+        hsla(var(--day-bh), 82%, 78%, 0.15) 46%,
+        rgba(255, 255, 255, 0) 76%);
+    filter: blur(34px);
+    transition: opacity 120ms ease;
   }
-  [data-theme="light"] .cfg-sheet::after,
-  [data-theme="light"] .studio-left::after,
-  [data-theme="light"] .studio-right::after,
-  [data-theme="light"] #view-memory .cfg-card::after,
-  [data-theme="light"] .cli-left::after,
-  [data-theme="light"] .cli-right::after,
-  [data-theme="light"] .model-inspector::after,
-  [data-theme="light"] .side-inspector::after,
-  [data-theme="light"] .rel-inspector::after {
-    content: "";
-    position: absolute;
-    inset: -12%;
-    z-index: 0;
-    pointer-events: none;
-    /* Secondary breathing cloud with pure-white separation */
-    background:
-      radial-gradient(ellipse 34% 28% at 82% 18%, rgba(126, 236, 170, 0.22) 0%, rgba(255, 255, 255, 0) 62%),
-      radial-gradient(ellipse 32% 28% at 18% 84%, rgba(253, 218, 122, 0.22) 0%, rgba(255, 255, 255, 0) 62%);
-    will-change: transform, filter;
-    animation: agCloudFlowB 28s ease-in-out infinite;
-  }
-  @media (prefers-reduced-motion: reduce) {
-    [data-theme="light"] .cfg-sheet::before,
-    [data-theme="light"] .cfg-sheet::after,
-    [data-theme="light"] .studio-left::before,
-    [data-theme="light"] .studio-left::after,
-    [data-theme="light"] .studio-right::before,
-    [data-theme="light"] .studio-right::after,
-    [data-theme="light"] #view-memory .cfg-card::before,
-    [data-theme="light"] #view-memory .cfg-card::after,
-    [data-theme="light"] .cli-left::before,
-    [data-theme="light"] .cli-left::after,
-    [data-theme="light"] .cli-right::before,
-    [data-theme="light"] .cli-right::after,
-    [data-theme="light"] .model-inspector::before,
-    [data-theme="light"] .model-inspector::after,
-    [data-theme="light"] .side-inspector::before,
-    [data-theme="light"] .side-inspector::after,
-    [data-theme="light"] .rel-inspector::before,
-    [data-theme="light"] .rel-inspector::after {
-      animation: none;
-    }
+  html.morphing-aurora .cfg-sheet::before,
+  html.morphing-aurora .studio-left::before,
+  html.morphing-aurora .studio-right::before,
+  html.morphing-aurora #view-memory .cfg-card::before,
+  html.morphing-aurora .cli-left::before,
+  html.morphing-aurora .cli-right::before,
+  html.morphing-aurora .model-inspector::before,
+  html.morphing-aurora .side-inspector::before,
+  html.morphing-aurora .rel-inspector::before {
+    opacity: 0 !important;
   }
   .cfg-pane-hd {
     padding: 14px 4px 10px;
@@ -3154,20 +3132,14 @@
     background: rgba(15, 23, 42, 0.045);
     border-color: var(--input-focus-border);
   }
-  /* ===== Atmospheric Sky-Shift Day/Night Crossfade + Aurora Morph + Day Soft Shadows ===== */
-  ::view-transition-old(root) {
-    animation: wbSkyOut 920ms cubic-bezier(0.37, 0, 0.63, 1) both;
-  }
-  ::view-transition-new(root) {
-    animation: wbSkyIn 920ms cubic-bezier(0.37, 0, 0.63, 1) both;
-  }
-  @keyframes wbSkyOut {
-    from { opacity: 1; }
-    to { opacity: 0; }
-  }
-  @keyframes wbSkyIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
+  /* ===== Atmospheric Sky-Shift Day/Night Crossfade + Edge-Contraction Aurora Morph + Day Soft Shadows ===== */
+  #auroraMorphCanvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 9998;
   }
   #skyTransition {
     position: fixed;
@@ -3177,49 +3149,40 @@
     opacity: 0;
   }
   #skyTransition.to-day {
-    animation: wbSkyToDay 960ms cubic-bezier(0.37, 0, 0.63, 1) forwards;
+    animation: wbSkyToDay 1050ms cubic-bezier(0.37, 0, 0.63, 1) forwards;
   }
   #skyTransition.to-night {
-    animation: wbSkyToNight 960ms cubic-bezier(0.37, 0, 0.63, 1) forwards;
+    animation: wbSkyToNight 1050ms cubic-bezier(0.37, 0, 0.63, 1) forwards;
   }
   @keyframes wbSkyToDay {
-    0%   { opacity: 0; background: radial-gradient(120% 100% at 50% 80%, rgba(96, 148, 240, 0.16), rgba(30, 58, 138, 0.10)); }
-    32%  { opacity: 1; background: radial-gradient(120% 100% at 50% 72%, rgba(255, 198, 142, 0.22), rgba(147, 197, 253, 0.14)); }
-    66%  { opacity: 0.72; background: radial-gradient(120% 100% at 50% 45%, rgba(255, 242, 214, 0.24), rgba(255, 255, 255, 0.14)); }
+    0%   { opacity: 0; background: radial-gradient(120% 100% at 50% 80%, rgba(96, 148, 240, 0.14), rgba(30, 58, 138, 0.08)); }
+    32%  { opacity: 1; background: radial-gradient(120% 100% at 50% 72%, rgba(255, 198, 142, 0.20), rgba(147, 197, 253, 0.12)); }
+    66%  { opacity: 0.68; background: radial-gradient(120% 100% at 50% 45%, rgba(255, 242, 214, 0.20), rgba(255, 255, 255, 0.12)); }
     100% { opacity: 0; background: transparent; }
   }
   @keyframes wbSkyToNight {
-    0%   { opacity: 0; background: radial-gradient(120% 100% at 50% 60%, rgba(255, 184, 118, 0.16), rgba(251, 146, 140, 0.10)); }
-    34%  { opacity: 1; background: radial-gradient(120% 100% at 50% 55%, rgba(244, 152, 114, 0.18), rgba(56, 86, 168, 0.20)); }
-    68%  { opacity: 0.78; background: radial-gradient(120% 100% at 50% 75%, rgba(24, 52, 128, 0.26), rgba(4, 10, 28, 0.18)); }
+    0%   { opacity: 0; background: radial-gradient(120% 100% at 50% 60%, rgba(255, 184, 118, 0.14), rgba(251, 146, 140, 0.08)); }
+    34%  { opacity: 1; background: radial-gradient(120% 100% at 50% 55%, rgba(244, 152, 114, 0.16), rgba(56, 86, 168, 0.18)); }
+    68%  { opacity: 0.72; background: radial-gradient(120% 100% at 50% 75%, rgba(24, 52, 128, 0.22), rgba(4, 10, 28, 0.14)); }
     100% { opacity: 0; background: transparent; }
   }
-  /* Aurora morph: Day interior pastel clouds expand outward to edges on Night, contract inward on Day */
-  html.morph-to-night .cfg-sheet,
-  html.morph-to-night .studio-left,
-  html.morph-to-night .studio-right,
-  html.morph-to-night #view-memory .cfg-card,
-  html.morph-to-night .cli-left,
-  html.morph-to-night .cli-right {
-    animation: wbAuroraExpand 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
-  }
-  html.morph-to-day .cfg-sheet::before,
-  html.morph-to-day .cfg-sheet::after,
-  html.morph-to-day .studio-left::before,
-  html.morph-to-day .studio-right::before,
-  html.morph-to-day #view-memory .cfg-card::before,
-  html.morph-to-day .cli-left::before,
-  html.morph-to-day .cli-right::before {
-    animation: wbAuroraContract 680ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-  }
-  @keyframes wbAuroraExpand {
-    0% { box-shadow: inset 0 0 32px rgba(186, 220, 255, 0.16), 0 0 0 rgba(147, 197, 253, 0); }
-    55% { box-shadow: 0 0 36px rgba(186, 220, 255, 0.24), 0 0 64px rgba(59, 130, 246, 0.18); }
-    100% { box-shadow: none; }
-  }
-  @keyframes wbAuroraContract {
-    0% { transform: scale(1.38); opacity: 0.3; filter: blur(48px); }
-    100% { transform: scale(1); opacity: 1; filter: blur(38px); }
+  html.theme-shifting body,
+  html.theme-shifting .topbar,
+  html.theme-shifting .cfg-sheet,
+  html.theme-shifting .studio-left,
+  html.theme-shifting .studio-right,
+  html.theme-shifting #view-memory .cfg-card,
+  html.theme-shifting .cli-left,
+  html.theme-shifting .cli-right,
+  html.theme-shifting .model-inspector,
+  html.theme-shifting .side-inspector,
+  html.theme-shifting .rel-inspector,
+  html.theme-shifting button {
+    transition:
+      background-color 920ms cubic-bezier(0.37, 0, 0.63, 1),
+      color 740ms cubic-bezier(0.37, 0, 0.63, 1),
+      border-color 820ms cubic-bezier(0.37, 0, 0.63, 1),
+      box-shadow 920ms cubic-bezier(0.37, 0, 0.63, 1) !important;
   }
   /* Day-mode counterpart to Night backlight: crisp soft drop shadows on headings & buttons */
   [data-theme="light"] .brand-title,
@@ -3402,6 +3365,7 @@
 </head>
 <body>
 <div id="skyTransition" aria-hidden="true"></div>
+<canvas id="auroraMorphCanvas" aria-hidden="true"></canvas>
 
 <!-- Full-Screen Morphing Geometric Matrix Canvas (Trajectory expressed via glyph morphs, no mouse tail!) -->
 <canvas id="matrixCanvas" aria-hidden="true"></canvas>
@@ -6771,37 +6735,301 @@ function syncThemeToggleIcon() {
 }
 syncThemeToggleIcon();
 
+// Spatially-Aware Day Pastel Cloud & Half-Zone Edge White-Aurora Transition Engine (WebUI synced with AppUI)
+const WbAuroraEngine = (function() {
+  const canvas = document.getElementById('auroraMorphCanvas');
+  const ctx = canvas ? canvas.getContext('2d') : null;
+  const PANEL_SEL = '.cfg-sheet, .studio-left, .studio-right, #view-memory .cfg-card, .cli-left, .cli-right, .model-inspector, .side-inspector, .rel-inspector';
+
+  let clockStart = performance.now();
+  let dayRafId = 0;
+  let lastVarSync = 0;
+  let transRafId = 0;
+  let activeTrans = null;
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeInOutCubic = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+  const smoothstep = (e0, e1, x) => {
+    const t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+
+  function computeDayBlobs(tSec) {
+    const hueA = (tSec * 11.2 + 124) % 360;
+    const hueB = (hueA + 158) % 360;
+    const phaseY = 0.5 - 0.5 * Math.cos(tSec * 0.21);
+    return [
+      {
+        side: 'left',
+        cx: 0.13 + 0.055 * Math.sin(tSec * 0.29 + 0.4),
+        cy: 0.16 + 0.64 * phaseY,
+        rx: 0.27 + 0.055 * Math.sin(tSec * 0.37),
+        ry: 0.29 + 0.065 * Math.cos(tSec * 0.31 + 0.6),
+        rot: 0.32 * Math.sin(tSec * 0.24),
+        hue: hueA,
+      },
+      {
+        side: 'right',
+        cx: 0.87 - 0.055 * Math.sin(tSec * 0.27 + 1.1),
+        cy: 0.84 - 0.64 * phaseY,
+        rx: 0.27 + 0.055 * Math.cos(tSec * 0.35 + 0.9),
+        ry: 0.29 + 0.065 * Math.sin(tSec * 0.33 + 1.5),
+        rot: -0.32 * Math.cos(tSec * 0.26),
+        hue: hueB,
+      },
+    ];
+  }
+
+  function pushCssVars(blobs) {
+    const st = document.documentElement.style;
+    const a = blobs[0], b = blobs[1];
+    st.setProperty('--day-ax', `${(a.cx * 100).toFixed(2)}%`);
+    st.setProperty('--day-ay', `${(a.cy * 100).toFixed(2)}%`);
+    st.setProperty('--day-arx', `${(a.rx * 130).toFixed(2)}%`);
+    st.setProperty('--day-ary', `${(a.ry * 130).toFixed(2)}%`);
+    st.setProperty('--day-ah', a.hue.toFixed(1));
+    st.setProperty('--day-bx', `${(b.cx * 100).toFixed(2)}%`);
+    st.setProperty('--day-by', `${(b.cy * 100).toFixed(2)}%`);
+    st.setProperty('--day-brx', `${(b.rx * 130).toFixed(2)}%`);
+    st.setProperty('--day-bry', `${(b.ry * 130).toFixed(2)}%`);
+    st.setProperty('--day-bh', b.hue.toFixed(1));
+  }
+
+  function dayLoop(now) {
+    dayRafId = 0;
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (!isLight || reduced) return;
+    if (now - lastVarSync >= 34) {
+      lastVarSync = now;
+      pushCssVars(computeDayBlobs((now - clockStart) * 0.001));
+    }
+    dayRafId = requestAnimationFrame(dayLoop);
+  }
+
+  function syncSteady() {
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+    if (isLight) {
+      pushCssVars(computeDayBlobs((performance.now() - clockStart) * 0.001));
+      if (!dayRafId) dayRafId = requestAnimationFrame(dayLoop);
+    } else if (dayRafId) {
+      cancelAnimationFrame(dayRafId);
+      dayRafId = 0;
+    }
+  }
+
+  function roundRectPath(c, x, y, w, h, rad) {
+    const r = Math.min(rad, w / 2, h / 2);
+    c.moveTo(x + r, y);
+    c.arcTo(x + w, y, x + w, y + h, r);
+    c.arcTo(x + w, y + h, x, y + h, r);
+    c.arcTo(x, y + h, x, y, r);
+    c.arcTo(x, y, x + w, y, r);
+    c.closePath();
+  }
+
+  function collectVisiblePanels() {
+    const vw = window.innerWidth, vh = window.innerHeight;
+    const out = [];
+    document.querySelectorAll(PANEL_SEL).forEach(el => {
+      const r = el.getBoundingClientRect();
+      if (r.width < 48 || r.height < 48) return;
+      if (r.bottom <= 0 || r.top >= vh || r.right <= 0 || r.left >= vw) return;
+      const cs = getComputedStyle(el);
+      if (cs.display === 'none' || cs.visibility === 'hidden' || parseFloat(cs.opacity) <= 0.05) return;
+      out.push({ x: r.left, y: r.top, w: r.width, h: r.height, rad: parseFloat(cs.borderRadius) || 16 });
+    });
+    return out;
+  }
+
+  function drawPanelMorph(panel, blobs, emitStrength, reachPx, dpr) {
+    const W = canvas.width, H = canvas.height;
+    const x = panel.x * dpr, y = panel.y * dpr;
+    const w = panel.w * dpr, h = panel.h * dpr;
+    const rad = panel.rad * dpr;
+    const reach = reachPx * dpr;
+
+    // 1) Inside rounded panel: contracting/unfurling pastel color blobs
+    ctx.save();
+    ctx.beginPath();
+    roundRectPath(ctx, x, y, w, h, rad);
+    ctx.clip();
+    for (const b of blobs) {
+      const a = b.alpha !== undefined ? b.alpha : 1;
+      if (a <= 0.006) continue;
+      ctx.save();
+      ctx.translate(x + b.cx * w, y + b.cy * h);
+      ctx.rotate(b.rot || 0);
+      const rx = Math.max(8 * dpr, b.rx * w);
+      const ry = Math.max(8 * dpr, b.ry * h);
+      ctx.scale(rx, ry);
+      const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, `hsla(${b.hue.toFixed(1)}, 86%, 71%, ${(0.34 * a).toFixed(3)})`);
+      g.addColorStop(0.45, `hsla(${b.hue.toFixed(1)}, 82%, 78%, ${(0.16 * a).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // 2) Outside rounded panel: color-free vertical half-zones radiate white aurora backlight outward!
+    if (emitStrength <= 0.005 || reach <= 1) return;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, W, H);
+    roundRectPath(ctx, x, y, w, h, rad);
+    ctx.clip('evenodd');
+    ctx.globalCompositeOperation = 'lighter';
+
+    const samples = 24;
+    const sliceH = h / samples;
+    for (const side of ['left', 'right']) {
+      const edgeX = side === 'left' ? x : (x + w);
+      const outDir = side === 'left' ? -1 : 1;
+      for (let i = 0; i <= samples; i++) {
+        const yNorm = i / samples;
+        const py = y + yNorm * h;
+        let halfColorCov = 0;
+        for (const b of blobs) {
+          if (b.side !== side) continue;
+          const ba = b.alpha !== undefined ? b.alpha : 1;
+          const dy = (yNorm - b.cy) / Math.max(0.06, b.ry * 0.92);
+          const cov = ba * Math.exp(-dy * dy * 1.45);
+          if (cov > halfColorCov) halfColorCov = cov;
+        }
+        const emptyWeight = smoothstep(0.54, 0.10, halfColorCov);
+        const endTaper = smoothstep(0.0, 0.08, yNorm) * smoothstep(1.0, 0.92, yNorm);
+        const wgt = emptyWeight * endTaper * emitStrength;
+        if (wgt <= 0.01) continue;
+
+        const rOut = reach * (0.78 + 0.34 * wgt);
+        const rVert = sliceH * 2.4;
+        const cx = edgeX + outDir * (rOut * 0.18);
+        ctx.save();
+        ctx.translate(cx, py);
+        ctx.scale(rOut, rVert);
+        const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        g.addColorStop(0, `rgba(255, 255, 255, ${(0.30 * wgt).toFixed(3)})`);
+        g.addColorStop(0.32, `rgba(232, 244, 255, ${(0.17 * wgt).toFixed(3)})`);
+        g.addColorStop(0.68, `rgba(165, 208, 255, ${(0.06 * wgt).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(147, 197, 253, 0)');
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, 1, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    }
+    ctx.restore();
+  }
+
+  function transFrame(now) {
+    transRafId = 0;
+    if (!activeTrans || !ctx || !canvas) return;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const tw = Math.max(1, Math.round(window.innerWidth * dpr));
+    const th = Math.max(1, Math.round(window.innerHeight * dpr));
+    if (canvas.width !== tw || canvas.height !== th) {
+      canvas.width = tw;
+      canvas.height = th;
+    }
+    ctx.clearRect(0, 0, tw, th);
+
+    const p = clamp((now - activeTrans.startMs) / activeTrans.durationMs, 0, 1);
+    const tSec = (now - clockStart) * 0.001;
+    let blobs, emitStrength, reachPx;
+
+    if (activeTrans.toNight) {
+      const shrinkP = easeInOutCubic(clamp(p / 0.72, 0, 1));
+      const blobFade = p < 0.48
+        ? 1 + 0.14 * Math.sin((p / 0.48) * Math.PI)
+        : 1 - smoothstep(0.48, 0.80, p);
+      blobs = activeTrans.snapBlobs.map(b => ({
+        ...b,
+        cx: lerp(b.cx, b.side === 'left' ? -0.02 : 1.02, shrinkP),
+        rx: lerp(b.rx, 0.026, shrinkP),
+        ry: lerp(b.ry, b.ry * 0.56, shrinkP),
+        alpha: clamp(blobFade, 0, 1.2),
+      }));
+      emitStrength = easeOutCubic(clamp((p - 0.04) / 0.44, 0, 1)) * (1 - smoothstep(0.76, 1.0, p));
+      reachPx = lerp(6, 44, easeOutCubic(clamp((p - 0.04) / 0.66, 0, 1)));
+    } else {
+      const expandP = easeInOutCubic(clamp((p - 0.12) / 0.88, 0, 1));
+      blobs = computeDayBlobs(tSec).map(b => ({
+        ...b,
+        cx: lerp(b.side === 'left' ? -0.02 : 1.02, b.cx, expandP),
+        rx: lerp(0.026, b.rx, expandP),
+        ry: lerp(b.ry * 0.56, b.ry, expandP),
+        alpha: smoothstep(0.08, 0.46, p),
+      }));
+      emitStrength = (1 - smoothstep(0.08, 0.66, p)) * smoothstep(0.0, 0.10, p);
+      reachPx = lerp(42, 6, easeInOutCubic(clamp(p / 0.66, 0, 1)));
+    }
+
+    for (const panel of activeTrans.panels) {
+      drawPanelMorph(panel, blobs, emitStrength, reachPx, dpr);
+    }
+
+    if (p < 1) {
+      transRafId = requestAnimationFrame(transFrame);
+    } else {
+      activeTrans = null;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      document.documentElement.classList.remove('morphing-aurora');
+      syncSteady();
+    }
+  }
+
+  syncSteady();
+
+  return {
+    syncSteady,
+    startTransition(toNight) {
+      const panels = collectVisiblePanels();
+      if (!panels.length || !ctx) { syncSteady(); return; }
+      const now = performance.now();
+      document.documentElement.classList.add('morphing-aurora');
+      activeTrans = {
+        toNight,
+        startMs: now,
+        durationMs: 1120,
+        snapBlobs: computeDayBlobs((now - clockStart) * 0.001),
+        panels,
+      };
+      if (!transRafId) transRafId = requestAnimationFrame(transFrame);
+    },
+  };
+})();
+
 function toggleTheme() {
   const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
   const toDay = next === 'light';
   const root = document.documentElement;
+  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-  const triggerSkyShift = () => {
+  if (!reduced) {
     const sky = document.getElementById('skyTransition');
     if (sky) {
       sky.className = '';
       void sky.offsetWidth;
       sky.className = toDay ? 'to-day' : 'to-night';
     }
-    root.classList.remove('morph-to-day', 'morph-to-night');
-    root.classList.add(toDay ? 'morph-to-day' : 'morph-to-night');
-    setTimeout(() => root.classList.remove('morph-to-day', 'morph-to-night'), 980);
-  };
-
-  const apply = () => {
-    root.setAttribute('data-theme', next);
-    localStorage.setItem('agy_wb_theme', next);
-    syncThemeToggleIcon();
-    MatrixBG.refreshTheme();
-  };
-
-  const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (!reduced) triggerSkyShift();
-  if (!reduced && typeof document.startViewTransition === 'function') {
-    document.startViewTransition(apply);
-  } else {
-    apply();
+    root.classList.add('theme-shifting');
+    clearTimeout(window._themeShiftTimer);
+    window._themeShiftTimer = setTimeout(() => root.classList.remove('theme-shifting'), 1150);
+    WbAuroraEngine.startTransition(!toDay);
   }
+
+  root.setAttribute('data-theme', next);
+  localStorage.setItem('agy_wb_theme', next);
+  syncThemeToggleIcon();
+  MatrixBG.refreshTheme();
+  if (reduced) WbAuroraEngine.syncSteady();
 }
 
 function toast(msg, isErr = false) {

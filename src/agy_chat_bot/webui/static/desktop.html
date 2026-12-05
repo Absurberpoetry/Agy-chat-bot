@@ -89,22 +89,7 @@
     user-select: none;
   }
 
-  /* Atmospheric Sky-Shift Day/Night Crossfade (whole UI gradually shifts like the sky from noon to midnight) */
-  ::view-transition-old(root) {
-    animation: skyCrossfadeOut 920ms cubic-bezier(0.37, 0, 0.63, 1) both;
-  }
-  ::view-transition-new(root) {
-    animation: skyCrossfadeIn 920ms cubic-bezier(0.37, 0, 0.63, 1) both;
-  }
-  @keyframes skyCrossfadeOut {
-    from { opacity: 1; }
-    to { opacity: 0; }
-  }
-  @keyframes skyCrossfadeIn {
-    from { opacity: 0; }
-    to { opacity: 1; }
-  }
-
+  /* Atmospheric Sky-Shift Day/Night Crossfade (live 60fps, no static snapshot freeze) */
   #skyTransition {
     position: fixed;
     inset: 0;
@@ -113,34 +98,79 @@
     opacity: 0;
   }
   #skyTransition.to-day {
-    animation: skyToDay 960ms cubic-bezier(0.37, 0, 0.63, 1) forwards;
+    animation: skyToDay 1050ms cubic-bezier(0.37, 0, 0.63, 1) forwards;
   }
   #skyTransition.to-night {
-    animation: skyToNight 960ms cubic-bezier(0.37, 0, 0.63, 1) forwards;
+    animation: skyToNight 1050ms cubic-bezier(0.37, 0, 0.63, 1) forwards;
   }
   @keyframes skyToDay {
-    0%   { opacity: 0; background: radial-gradient(120% 100% at 50% 80%, rgba(96, 148, 240, 0.16), rgba(30, 58, 138, 0.10)); }
-    32%  { opacity: 1; background: radial-gradient(120% 100% at 50% 72%, rgba(255, 198, 142, 0.22), rgba(147, 197, 253, 0.14)); }
-    66%  { opacity: 0.72; background: radial-gradient(120% 100% at 50% 45%, rgba(255, 242, 214, 0.24), rgba(255, 255, 255, 0.14)); }
+    0%   { opacity: 0; background: radial-gradient(120% 100% at 50% 80%, rgba(96, 148, 240, 0.14), rgba(30, 58, 138, 0.08)); }
+    32%  { opacity: 1; background: radial-gradient(120% 100% at 50% 72%, rgba(255, 198, 142, 0.20), rgba(147, 197, 253, 0.12)); }
+    66%  { opacity: 0.68; background: radial-gradient(120% 100% at 50% 45%, rgba(255, 242, 214, 0.20), rgba(255, 255, 255, 0.12)); }
     100% { opacity: 0; background: transparent; }
   }
   @keyframes skyToNight {
-    0%   { opacity: 0; background: radial-gradient(120% 100% at 50% 60%, rgba(255, 184, 118, 0.16), rgba(251, 146, 140, 0.10)); }
-    34%  { opacity: 1; background: radial-gradient(120% 100% at 50% 55%, rgba(244, 152, 114, 0.18), rgba(56, 86, 168, 0.20)); }
-    68%  { opacity: 0.78; background: radial-gradient(120% 100% at 50% 75%, rgba(24, 52, 128, 0.26), rgba(4, 10, 28, 0.18)); }
+    0%   { opacity: 0; background: radial-gradient(120% 100% at 50% 60%, rgba(255, 184, 118, 0.14), rgba(251, 146, 140, 0.08)); }
+    34%  { opacity: 1; background: radial-gradient(120% 100% at 50% 55%, rgba(244, 152, 114, 0.16), rgba(56, 86, 168, 0.18)); }
+    68%  { opacity: 0.72; background: radial-gradient(120% 100% at 50% 75%, rgba(24, 52, 128, 0.22), rgba(4, 10, 28, 0.14)); }
     100% { opacity: 0; background: transparent; }
   }
 
-  /* Full-stage container filling the OS-rounded window seamlessly (zero corner triangles) */
+  /* Full-stage container: base pure white Day sky + smoothly crossfading Night obsidian-sapphire sky */
   .stage {
     position: relative;
     height: 100vh;
-    background: var(--bg-canvas);
+    background: #ffffff;
     padding: 16px 24px 22px;
     display: flex;
     flex-direction: column;
     gap: 14px;
     overflow: hidden;
+  }
+  .stage-night-bg {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: 0;
+    background: linear-gradient(180deg, #000000 0%, #000000 54%, #03091a 78%, #071942 93%, #0d2b6b 100%);
+    opacity: 1;
+    transition: opacity 960ms cubic-bezier(0.37, 0, 0.63, 1);
+  }
+  [data-theme="light"] .stage-night-bg { opacity: 0; }
+
+  /* Unclipped Outward White-Aurora Backlight Canvas sitting right behind .deck */
+  .deck-aurora-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+
+  /* Smooth atmospheric color transitions across UI elements during Day/Night shift */
+  html.theme-shifting .deck,
+  html.theme-shifting .btn,
+  html.theme-shifting .status-pill,
+  html.theme-shifting .seg-pill,
+  html.theme-shifting .search-input,
+  html.theme-shifting .deck-top,
+  html.theme-shifting .deck-bar,
+  html.theme-shifting .deck-foot,
+  html.theme-shifting .webui-link,
+  html.theme-shifting .clients-val,
+  html.theme-shifting .ext-summary,
+  html.theme-shifting .meta-k,
+  html.theme-shifting .log-msg,
+  html.theme-shifting .log-src,
+  html.theme-shifting .log-ts,
+  html.theme-shifting .win-btn {
+    transition:
+      background-color 920ms cubic-bezier(0.37, 0, 0.63, 1),
+      color 760ms cubic-bezier(0.37, 0, 0.63, 1),
+      border-color 820ms cubic-bezier(0.37, 0, 0.63, 1),
+      box-shadow 920ms cubic-bezier(0.37, 0, 0.63, 1),
+      text-shadow 760ms ease !important;
   }
 
   /* Strengthened Bottom-Edge White/Sapphire Aurora Pool (Night mode, clipped neatly inside rounded .stage) */
@@ -338,64 +368,33 @@
     transition: box-shadow 650ms cubic-bezier(0.22, 1, 0.36, 1), border-color 500ms ease;
   }
 
-  /* Morphing Gradient Clouds: Inside card in Day -> Expand outward to edges as Aurora Backlight in Night! */
-  .deck::before,
-  .deck::after {
+  /* Live interior Day pastel clouds canvas + Night clinging edge rim */
+  .deck-day-canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 0;
+    pointer-events: none;
+    border-radius: inherit;
+    filter: blur(36px);
+    transform: scale(1.06);
+  }
+  .deck::before {
     content: "";
     position: absolute;
     inset: -14%;
     z-index: 0;
     pointer-events: none;
-    transition: transform 680ms cubic-bezier(0.22, 1, 0.36, 1), opacity 620ms ease;
-  }
-  [data-theme="dark"] .deck::before {
-    /* Expanded to bottom & perimeter edges as luminous clinging aurora rim */
     background:
       radial-gradient(75% 24% at 50% 104%, rgba(210, 232, 255, 0.22) 0%, rgba(96, 165, 250, 0.14) 45%, transparent 72%),
       radial-gradient(24% 60% at 0% 75%, rgba(165, 206, 255, 0.12) 0%, transparent 70%),
       radial-gradient(24% 60% at 100% 75%, rgba(165, 206, 255, 0.12) 0%, transparent 70%);
     opacity: 1;
-    transform: scale(1.04);
+    transition: opacity 820ms cubic-bezier(0.37, 0, 0.63, 1);
   }
-  [data-theme="dark"] .deck::after { opacity: 0; transform: scale(1.38); }
-
-  [data-theme="light"] .deck::before {
-    background:
-      radial-gradient(ellipse 38% 32% at 14% 22%, rgba(255, 138, 132, 0.22) 0%, rgba(255, 255, 255, 0) 64%),
-      radial-gradient(ellipse 36% 30% at 86% 78%, rgba(110, 212, 255, 0.22) 0%, rgba(255, 255, 255, 0) 64%);
-    animation: dayFlowA 22s ease-in-out infinite;
-  }
-  [data-theme="light"] .deck::after {
-    background:
-      radial-gradient(ellipse 34% 28% at 82% 16%, rgba(126, 236, 170, 0.18) 0%, rgba(255, 255, 255, 0) 62%),
-      radial-gradient(ellipse 32% 28% at 18% 84%, rgba(253, 218, 122, 0.18) 0%, rgba(255, 255, 255, 0) 62%);
-    animation: dayFlowB 28s ease-in-out infinite;
-  }
-  /* Transition morph keyframes: clouds expand outward -> edge aurora (to-night), edge aurora contracts inward -> clouds (to-day) */
-  html.morph-to-night .deck::before {
-    animation: auroraExpandOut 680ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-  }
-  html.morph-to-day .deck::before,
-  html.morph-to-day .deck::after {
-    animation: auroraContractIn 680ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
-  }
-  @keyframes auroraExpandOut {
-    0% { transform: scale(0.76); opacity: 0.45; filter: blur(28px); }
-    100% { transform: scale(1.04); opacity: 1; filter: blur(0px); }
-  }
-  @keyframes auroraContractIn {
-    0% { transform: scale(1.36); opacity: 0.35; filter: blur(48px); }
-    100% { transform: scale(1); opacity: 1; filter: blur(38px); }
-  }
-  @keyframes dayFlowA {
-    0%, 100% { transform: translate3d(-5%, -3%, 0) rotate(0deg) scale(0.94, 1.06); filter: hue-rotate(0deg) blur(38px); }
-    50% { transform: translate3d(6%, 8%, 0) rotate(14deg) scale(1.12, 0.92); filter: hue-rotate(180deg) blur(40px); }
-  }
-  @keyframes dayFlowB {
-    0%, 100% { transform: translate3d(6%, 5%, 0) rotate(0deg) scale(1.10, 0.92); filter: hue-rotate(0deg) blur(42px); }
-    50% { transform: translate3d(-7%, -6%, 0) rotate(-14deg) scale(0.92, 1.12); filter: hue-rotate(200deg) blur(38px); }
-  }
-  .deck > * { position: relative; z-index: 1; }
+  [data-theme="light"] .deck::before { opacity: 0; }
+  .deck > *:not(.deck-day-canvas) { position: relative; z-index: 1; }
 
   .deck-top {
     display: flex; align-items: center; justify-content: space-between;
@@ -487,7 +486,9 @@
 </head>
 <body>
 <div class="stage">
+<div class="stage-night-bg" aria-hidden="true"></div>
 <div class="stage-aurora" aria-hidden="true"></div>
+<canvas id="deckAuroraCanvas" class="deck-aurora-canvas" aria-hidden="true"></canvas>
 <div id="skyTransition" aria-hidden="true"></div>
   <header id="heroDragBar" class="hero" ondblclick="toggleMax()">
     <div class="hero-left">
@@ -529,7 +530,8 @@
     </div>
   </header>
 
-  <main class="deck">
+  <main class="deck" id="mainDeck">
+    <canvas id="deckDayCanvas" class="deck-day-canvas" aria-hidden="true"></canvas>
     <div class="deck-top">
       <div class="clients-wrap">
         <span class="meta-k">Clients</span>
@@ -594,36 +596,311 @@ function syncThemeVisuals() {
   if (mark) mark.setAttribute('fill', isLight ? 'url(#agLightMark)' : 'url(#agDarkMark)');
 }
 
+// Spatially-Aware Day Pastel Cloud & Half-Zone Edge White-Aurora Transition Engine
+const DeckAuroraEngine = (function() {
+  const dayCanvas = document.getElementById('deckDayCanvas');
+  const auroraCanvas = document.getElementById('deckAuroraCanvas');
+  const deckEl = document.getElementById('mainDeck');
+  const stageEl = document.querySelector('.stage');
+  const dayCtx = dayCanvas ? dayCanvas.getContext('2d') : null;
+  const auroraCtx = auroraCanvas ? auroraCanvas.getContext('2d') : null;
+
+  let rafId = 0;
+  let clockStart = performance.now();
+  let transition = null; // { toNight, startMs, durationMs, snapBlobs }
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const lerp = (a, b, t) => a + (b - a) * t;
+  const easeInOutCubic = (t) => t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2;
+  const easeOutCubic = (t) => 1 - Math.pow(1 - t, 3);
+  const smoothstep = (e0, e1, x) => {
+    const t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  };
+
+  function computeDayBlobs(tSec) {
+    // Smooth color-wheel flow: two complementary pastel clouds separated by generous pure-white space
+    const hueA = (tSec * 11.2 + 124) % 360;
+    const hueB = (hueA + 158) % 360;
+    const phaseY = 0.5 - 0.5 * Math.cos(tSec * 0.21);
+    return [
+      {
+        side: 'left',
+        cx: 0.13 + 0.055 * Math.sin(tSec * 0.29 + 0.4),
+        cy: 0.16 + 0.64 * phaseY,
+        rx: 0.27 + 0.055 * Math.sin(tSec * 0.37),
+        ry: 0.29 + 0.065 * Math.cos(tSec * 0.31 + 0.6),
+        rot: 0.32 * Math.sin(tSec * 0.24),
+        hue: hueA,
+      },
+      {
+        side: 'right',
+        cx: 0.87 - 0.055 * Math.sin(tSec * 0.27 + 1.1),
+        cy: 0.84 - 0.64 * phaseY,
+        rx: 0.27 + 0.055 * Math.cos(tSec * 0.35 + 0.9),
+        ry: 0.29 + 0.065 * Math.sin(tSec * 0.33 + 1.5),
+        rot: -0.32 * Math.cos(tSec * 0.26),
+        hue: hueB,
+      },
+    ];
+  }
+
+  function ensureCanvasSizes() {
+    if (dayCanvas) {
+      // Low-res blurred backing buffer (crisp, silky, <0.08ms/frame)
+      if (dayCanvas.width !== 260 || dayCanvas.height !== 160) {
+        dayCanvas.width = 260;
+        dayCanvas.height = 160;
+      }
+    }
+    if (auroraCanvas && stageEl) {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const r = stageEl.getBoundingClientRect();
+      const tw = Math.max(1, Math.round(r.width * dpr));
+      const th = Math.max(1, Math.round(r.height * dpr));
+      if (auroraCanvas.width !== tw || auroraCanvas.height !== th) {
+        auroraCanvas.width = tw;
+        auroraCanvas.height = th;
+      }
+    }
+  }
+
+  function drawRoundedRectPath(ctx, x, y, w, h, rad) {
+    const r = Math.min(rad, w / 2, h / 2);
+    ctx.moveTo(x + r, y);
+    ctx.arcTo(x + w, y, x + w, y + h, r);
+    ctx.arcTo(x + w, y + h, x, y + h, r);
+    ctx.arcTo(x, y + h, x, y, r);
+    ctx.arcTo(x, y, x + w, y, r);
+    ctx.closePath();
+  }
+
+  function drawPastelBlobs(blobs, alphaScale) {
+    if (!dayCtx || !dayCanvas) return;
+    const W = dayCanvas.width;
+    const H = dayCanvas.height;
+    dayCtx.clearRect(0, 0, W, H);
+    if (alphaScale <= 0.004) return;
+
+    for (const b of blobs) {
+      const a = (b.alpha !== undefined ? b.alpha : 1) * alphaScale;
+      if (a <= 0.004) continue;
+      dayCtx.save();
+      dayCtx.translate(b.cx * W, b.cy * H);
+      dayCtx.rotate(b.rot || 0);
+      const rx = Math.max(4, b.rx * W);
+      const ry = Math.max(4, b.ry * H);
+      dayCtx.scale(rx, ry);
+      const g = dayCtx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      g.addColorStop(0, `hsla(${b.hue.toFixed(1)}, 86%, 71%, ${(0.34 * a).toFixed(3)})`);
+      g.addColorStop(0.45, `hsla(${b.hue.toFixed(1)}, 82%, 78%, ${(0.17 * a).toFixed(3)})`);
+      g.addColorStop(0.76, `hsla(${b.hue.toFixed(1)}, 70%, 92%, ${(0.04 * a).toFixed(3)})`);
+      g.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      dayCtx.fillStyle = g;
+      dayCtx.beginPath();
+      dayCtx.arc(0, 0, 1, 0, Math.PI * 2);
+      dayCtx.fill();
+      dayCtx.restore();
+    }
+  }
+
+  function drawOutwardWhiteAurora(liveBlobs, emitStrength, reachPx) {
+    if (!auroraCtx || !auroraCanvas || !deckEl || !stageEl) return;
+    const W = auroraCanvas.width;
+    const H = auroraCanvas.height;
+    auroraCtx.clearRect(0, 0, W, H);
+    if (emitStrength <= 0.005 || reachPx <= 1) return;
+
+    const dpr = W / Math.max(1, stageEl.getBoundingClientRect().width);
+    const sr = stageEl.getBoundingClientRect();
+    const dr = deckEl.getBoundingClientRect();
+    const x = (dr.left - sr.left) * dpr;
+    const y = (dr.top - sr.top) * dpr;
+    const w = dr.width * dpr;
+    const h = dr.height * dpr;
+    const rad = 18 * dpr;
+    const reach = reachPx * dpr;
+
+    // Clip strictly OUTSIDE .deck's rounded border so white aurora radiates purely outward!
+    auroraCtx.save();
+    auroraCtx.beginPath();
+    auroraCtx.rect(0, 0, W, H);
+    drawRoundedRectPath(auroraCtx, x, y, w, h, rad);
+    auroraCtx.clip('evenodd');
+    auroraCtx.globalCompositeOperation = 'lighter';
+
+    const samples = 32;
+    const sliceH = h / samples;
+
+    for (const side of ['left', 'right']) {
+      const edgeX = side === 'left' ? x : (x + w);
+      const outDir = side === 'left' ? -1 : 1;
+
+      for (let i = 0; i <= samples; i++) {
+        const yNorm = i / samples;
+        const py = y + yNorm * h;
+
+        // Check whether the corresponding horizontal half-zone (left half for left edge, right half for right edge)
+        // currently contains any gradient color blob at vertical position yNorm
+        let halfColorCov = 0;
+        for (const b of liveBlobs) {
+          if (b.side !== side) continue;
+          const ba = b.alpha !== undefined ? b.alpha : 1;
+          const dy = (yNorm - b.cy) / Math.max(0.06, b.ry * 0.92);
+          const cov = ba * Math.exp(-dy * dy * 1.45);
+          if (cov > halfColorCov) halfColorCov = cov;
+        }
+
+        // Only emit outward white aurora where this edge's vertical half-zone has NO gradient color!
+        const emptyWeight = smoothstep(0.54, 0.10, halfColorCov);
+        // Gentle corner taper near very top/bottom corners
+        const endTaper = smoothstep(0.0, 0.08, yNorm) * smoothstep(1.0, 0.92, yNorm);
+        const wgt = emptyWeight * endTaper * emitStrength;
+        if (wgt <= 0.01) continue;
+
+        const rOut = reach * (0.78 + 0.34 * wgt);
+        const rVert = sliceH * 2.4;
+        const cx = edgeX + outDir * (rOut * 0.18);
+
+        auroraCtx.save();
+        auroraCtx.translate(cx, py);
+        auroraCtx.scale(rOut, rVert);
+        const g = auroraCtx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        g.addColorStop(0, `rgba(255, 255, 255, ${(0.30 * wgt).toFixed(3)})`);
+        g.addColorStop(0.32, `rgba(232, 244, 255, ${(0.17 * wgt).toFixed(3)})`);
+        g.addColorStop(0.68, `rgba(165, 208, 255, ${(0.06 * wgt).toFixed(3)})`);
+        g.addColorStop(1, 'rgba(147, 197, 253, 0)');
+        auroraCtx.fillStyle = g;
+        auroraCtx.beginPath();
+        auroraCtx.arc(0, 0, 1, 0, Math.PI * 2);
+        auroraCtx.fill();
+        auroraCtx.restore();
+      }
+    }
+    auroraCtx.restore();
+  }
+
+  function frame(now) {
+    rafId = 0;
+    ensureCanvasSizes();
+    const tSec = (now - clockStart) * 0.001;
+    const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+
+    if (transition) {
+      const p = clamp((now - transition.startMs) / transition.durationMs, 0, 1);
+      if (transition.toNight) {
+        // Day -> Night:
+        // 1) Color blobs contract strictly toward their own horizontal edge (left->0, right->1) and dissolve
+        const shrinkP = easeInOutCubic(clamp(p / 0.72, 0, 1));
+        const blobFade = p < 0.48
+          ? 1 + 0.14 * Math.sin((p / 0.48) * Math.PI)
+          : 1 - smoothstep(0.48, 0.80, p);
+        const contracted = transition.snapBlobs.map(b => ({
+          ...b,
+          cx: lerp(b.cx, b.side === 'left' ? -0.02 : 1.02, shrinkP),
+          rx: lerp(b.rx, 0.026, shrinkP),
+          ry: lerp(b.ry, b.ry * 0.56, shrinkP),
+          alpha: clamp(blobFade, 0, 1.2),
+        }));
+        drawPastelBlobs(contracted, 1);
+
+        // 2) Vertical half-zones WITHOUT color immediately radiate white aurora backlight outward!
+        //    Then softly hand off into Night's steady-state clinging backlight near p = 0.78..1.0
+        const emitIn = easeOutCubic(clamp((p - 0.04) / 0.44, 0, 1));
+        const emitOut = 1 - smoothstep(0.76, 1.0, p);
+        const emitStrength = emitIn * emitOut;
+        const reachPx = lerp(6, 46, easeOutCubic(clamp((p - 0.04) / 0.66, 0, 1)));
+        drawOutwardWhiteAurora(contracted, emitStrength, reachPx);
+      } else {
+        // Night -> Day (exact inverse):
+        // 1) Outward white aurora pulls back into the color-free edge segments
+        const revAurora = (1 - smoothstep(0.08, 0.66, p)) * smoothstep(0.0, 0.10, p);
+        const reachPx = lerp(44, 6, easeInOutCubic(clamp(p / 0.66, 0, 1)));
+
+        // 2) Pastel blobs emerge from the left/right edges and unfurl inward into live Day positions
+        const expandP = easeInOutCubic(clamp((p - 0.12) / 0.88, 0, 1));
+        const targetBlobs = computeDayBlobs(tSec);
+        const expanded = targetBlobs.map(b => ({
+          ...b,
+          cx: lerp(b.side === 'left' ? -0.02 : 1.02, b.cx, expandP),
+          rx: lerp(0.026, b.rx, expandP),
+          ry: lerp(b.ry * 0.56, b.ry, expandP),
+          alpha: smoothstep(0.08, 0.46, p),
+        }));
+        drawPastelBlobs(expanded, 1);
+        drawOutwardWhiteAurora(expanded, revAurora, reachPx);
+      }
+
+      if (p < 1) {
+        rafId = requestAnimationFrame(frame);
+        return;
+      }
+      transition = null;
+      if (auroraCtx && auroraCanvas) auroraCtx.clearRect(0, 0, auroraCanvas.width, auroraCanvas.height);
+    }
+
+    if (isLight) {
+      drawPastelBlobs(computeDayBlobs(tSec), 1);
+      rafId = requestAnimationFrame(frame);
+    } else {
+      if (dayCtx && dayCanvas) dayCtx.clearRect(0, 0, dayCanvas.width, dayCanvas.height);
+    }
+  }
+
+  function startLoop() {
+    if (!rafId) rafId = requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', () => {
+    ensureCanvasSizes();
+    if (document.documentElement.getAttribute('data-theme') === 'light' || transition) startLoop();
+  });
+
+  return {
+    syncSteady() {
+      const isLight = document.documentElement.getAttribute('data-theme') === 'light';
+      if (isLight) {
+        startLoop();
+      } else if (!transition) {
+        if (dayCtx && dayCanvas) dayCtx.clearRect(0, 0, dayCanvas.width, dayCanvas.height);
+        if (auroraCtx && auroraCanvas) auroraCtx.clearRect(0, 0, auroraCanvas.width, auroraCanvas.height);
+      }
+    },
+    startTransition(toNight) {
+      const now = performance.now();
+      const tSec = (now - clockStart) * 0.001;
+      transition = {
+        toNight,
+        startMs: now,
+        durationMs: 1120,
+        snapBlobs: computeDayBlobs(tSec),
+      };
+      startLoop();
+    },
+  };
+})();
+
 function toggleTheme() {
   const next = document.documentElement.getAttribute('data-theme') === 'light' ? 'dark' : 'light';
   const toDay = next === 'light';
   const root = document.documentElement;
 
-  const triggerSkyShift = () => {
-    const sky = document.getElementById('skyTransition');
-    if (sky) {
-      sky.className = '';
-      void sky.offsetWidth;
-      sky.className = toDay ? 'to-day' : 'to-night';
-    }
-    root.classList.remove('morph-to-day', 'morph-to-night');
-    root.classList.add(toDay ? 'morph-to-day' : 'morph-to-night');
-    setTimeout(() => root.classList.remove('morph-to-day', 'morph-to-night'), 980);
-  };
-
-  const apply = () => {
-    root.setAttribute('data-theme', next);
-    syncThemeVisuals();
-    const bridge = api();
-    if (bridge) bridge.set_theme(next);
-  };
-
-  triggerSkyShift();
-  if (typeof document.startViewTransition === 'function') {
-    document.startViewTransition(apply);
-  } else {
-    apply();
+  const sky = document.getElementById('skyTransition');
+  if (sky) {
+    sky.className = '';
+    void sky.offsetWidth;
+    sky.className = toDay ? 'to-day' : 'to-night';
   }
+  root.classList.add('theme-shifting');
+  clearTimeout(window._themeShiftTimer);
+  window._themeShiftTimer = setTimeout(() => root.classList.remove('theme-shifting'), 1150);
+
+  DeckAuroraEngine.startTransition(!toDay);
+
+  root.setAttribute('data-theme', next);
+  syncThemeVisuals();
+  const bridge = api();
+  if (bridge) bridge.set_theme(next);
 }
 
 function openWebUI() { const b = api(); if (b) b.open_webui(); }
@@ -895,18 +1172,23 @@ async function pollStatus() {
   setTimeout(pollStatus, 1000);
 }
 
+let _booted = false;
 async function boot() {
+  if (_booted) return;
   const b = api();
   if (!b) { setTimeout(boot, 120); return; }
+  _booted = true;
   try {
     const init = await b.get_init();
     if (init && init.theme) {
       document.documentElement.setAttribute('data-theme', init.theme);
       syncThemeVisuals();
+      DeckAuroraEngine.syncSteady();
     }
     if (init && init.webui_url) document.getElementById('webuiLink').textContent = init.webui_url;
     if (init && init.log_path) document.getElementById('logPathText').textContent = 'Log  ' + init.log_path;
   } catch (_) {}
+  DeckAuroraEngine.syncSteady();
   pollStatus();
   pollLogs();
 }
