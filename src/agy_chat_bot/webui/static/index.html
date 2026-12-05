@@ -3184,6 +3184,88 @@
       border-color 820ms cubic-bezier(0.37, 0, 0.63, 1),
       box-shadow 920ms cubic-bezier(0.37, 0, 0.63, 1) !important;
   }
+  /* Suppress global CSS panel perimeter shadow while color blobs are still contracting */
+  html.aurora-transitioning .cfg-sheet,
+  html.aurora-transitioning .studio-left,
+  html.aurora-transitioning .studio-right,
+  html.aurora-transitioning #view-memory .cfg-card,
+  html.aurora-transitioning .cli-left,
+  html.aurora-transitioning .cli-right,
+  html.aurora-transitioning .model-inspector,
+  html.aurora-transitioning .side-inspector,
+  html.aurora-transitioning .rel-inspector {
+    box-shadow: none !important;
+  }
+
+  /* Unified Sun (Day) & Moon (Night) SVG Icon Stage with Drop-to-Bottom / Rise-from-Bottom + Sun-Ray Spin */
+  #themeToggleBtn {
+    overflow: hidden;
+  }
+  .theme-icon-stage {
+    position: relative;
+    width: 18px;
+    height: 18px;
+    overflow: hidden;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .theme-icon-stage svg {
+    position: absolute;
+    inset: 0;
+    width: 18px !important;
+    height: 18px !important;
+    will-change: transform, opacity;
+  }
+  .theme-icon-stage .sun-rays {
+    transform-origin: 12px 12px;
+    will-change: transform;
+  }
+  /* Steady state: Day -> Sun visible, Night -> Moon visible */
+  [data-theme="light"] .theme-icon-stage .ti-sun { transform: translateY(0); opacity: 1; }
+  [data-theme="light"] .theme-icon-stage .ti-moon { transform: translateY(145%); opacity: 0; }
+  [data-theme="dark"] .theme-icon-stage .ti-sun { transform: translateY(145%); opacity: 0; }
+  [data-theme="dark"] .theme-icon-stage .ti-moon { transform: translateY(0); opacity: 1; }
+
+  #themeToggleBtn.anim-to-night .ti-sun {
+    animation: wbTiDropOut 620ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+  #themeToggleBtn.anim-to-night .ti-sun .sun-rays {
+    animation: wbTiSunRaysDrop 620ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+  #themeToggleBtn.anim-to-night .ti-moon {
+    animation: wbTiRiseIn 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  #themeToggleBtn.anim-to-day .ti-moon {
+    animation: wbTiDropOut 620ms cubic-bezier(0.4, 0, 0.2, 1) forwards;
+  }
+  #themeToggleBtn.anim-to-day .ti-sun {
+    animation: wbTiRiseIn 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  #themeToggleBtn.anim-to-day .ti-sun .sun-rays {
+    animation: wbTiSunRaysRise 620ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  @keyframes wbTiDropOut {
+    0%   { transform: translateY(0); opacity: 1; }
+    46%  { transform: translateY(145%); opacity: 0; }
+    100% { transform: translateY(145%); opacity: 0; }
+  }
+  @keyframes wbTiRiseIn {
+    0%   { transform: translateY(145%); opacity: 0; }
+    42%  { transform: translateY(145%); opacity: 0; }
+    100% { transform: translateY(0); opacity: 1; }
+  }
+  @keyframes wbTiSunRaysDrop {
+    0%   { transform: rotate(0deg); }
+    48%  { transform: rotate(150deg); }
+    100% { transform: rotate(150deg); }
+  }
+  @keyframes wbTiSunRaysRise {
+    0%   { transform: rotate(-120deg); }
+    42%  { transform: rotate(-120deg); }
+    100% { transform: rotate(0deg); }
+  }
   /* Day-mode counterpart to Night backlight: crisp soft drop shadows on headings & buttons */
   [data-theme="light"] .brand-title,
   [data-theme="light"] .cfg-pane-hd h3,
@@ -3676,10 +3758,25 @@
   </nav>
 
   <div class="top-right sh-container" id="topActions">
-    <span class="top-act top-model-text" id="topModelPill" onclick="switchView('settings', document.querySelector('[data-view=settings]'))" title="点击切换模型">-</span>
-    <button class="top-act" onclick="resetSessions()" title="清空全部上下文记忆">清空会话</button>
-    <button class="top-act" id="themeToggleBtn" onclick="toggleTheme(event)" title="切换日间/夜间主题">
-      <svg id="themeToggleIcon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+    <button class="top-act" id="themeToggleBtn" onclick="toggleTheme(event)" title="切换日间/夜间主题" aria-label="切换日间/夜间主题">
+      <span class="theme-icon-stage" aria-hidden="true">
+        <svg class="ti-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+          <circle cx="12" cy="12" r="4"/>
+          <g class="sun-rays">
+            <line x1="12" y1="2.2" x2="12" y2="4.4"/>
+            <line x1="12" y1="19.6" x2="12" y2="21.8"/>
+            <line x1="4.93" y1="4.93" x2="6.49" y2="6.49"/>
+            <line x1="17.51" y1="17.51" x2="19.07" y2="19.07"/>
+            <line x1="2.2" y1="12" x2="4.4" y2="12"/>
+            <line x1="19.6" y1="12" x2="21.8" y2="12"/>
+            <line x1="4.93" y1="19.07" x2="6.49" y2="17.51"/>
+            <line x1="17.51" y1="6.49" x2="19.07" y2="4.93"/>
+          </g>
+        </svg>
+        <svg class="ti-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>
+        </svg>
+      </span>
     </button>
     <button class="top-act" onclick="doLogout()" title="退出登录">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -5920,7 +6017,7 @@ const MatrixBG = (() => {
 
   function initPolyhedra() {
     polyhedra.length = 0;
-    const count = Math.max(130, Math.min(240, Math.floor((W * H) / 7200)));
+    const count = Math.max(195, Math.min(340, Math.floor((W * H) / 4600)));
     for (let i = 0; i < count; i++) {
       const tpl = POLY_TEMPLATES[Math.floor(Math.random() * POLY_TEMPLATES.length)];
       const depth = 0.45 + Math.random() * 0.55; // parallax layer
@@ -5930,7 +6027,7 @@ const MatrixBG = (() => {
         y: Math.random() * (H + 60) - 30,
         ox: 0, oy: 0,                       // cursor-driven displacement offset
         ovx: 0, ovy: 0,                     // cursor-driven offset velocity
-        size: (3.6 + Math.random() * 3.8) * (0.78 + depth * 0.32), // slightly larger delicate wireframe polyhedra
+        size: (5.4 + Math.random() * 5.8) * (0.82 + depth * 0.36), // larger crisp wireframe polyhedra
         riseSpeed: (8 + Math.random() * 14) * (0.65 + depth * 0.55), // slow anti-gravity rise
         swayAmp: 5 + Math.random() * 12,
         swayFreq: 0.35 + Math.random() * 0.55,
@@ -6328,8 +6425,8 @@ const MatrixBG = (() => {
         proj[vi] = [drawX + x3 * rScale * persp, drawY + y3 * rScale * persp, z2];
       }
 
-      // Draw hollow light-gray wireframe edges (lighter skeleton on pure white, depth-shaded front vs back)
-      const baseAlpha = (0.12 + p.depth * 0.13 + p.excite * 0.28) * edgeFade;
+      // Draw hollow deeper slate-gray wireframe edges (depth-shaded front vs back)
+      const baseAlpha = (0.24 + p.depth * 0.22 + p.excite * 0.34) * edgeFade;
       const edges = p.tpl.e;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -6337,12 +6434,12 @@ const MatrixBG = (() => {
         const a = proj[edges[ei][0]];
         const b = proj[edges[ei][1]];
         const zAvg = (a[2] + b[2]) * 0.5;
-        const depthFactor = 0.56 + (zAvg + 1) * 0.25; // back edges softer, front edges crisper
-        const alpha = Math.min(0.62, baseAlpha * depthFactor);
-        // Whisper-light silver-gray skeleton -> sharpens cleanly on cursor wake
-        const shade = Math.round(182 - p.excite * 64);
-        ctx.strokeStyle = `rgba(${shade}, ${shade + 4}, ${shade + 12}, ${alpha.toFixed(3)})`;
-        ctx.lineWidth = (0.65 + p.depth * 0.22 + p.excite * 0.26) * (zAvg > 0 ? 1.05 : 0.85);
+        const depthFactor = 0.60 + (zAvg + 1) * 0.24; // back edges softer, front edges crisper
+        const alpha = Math.min(0.78, baseAlpha * depthFactor);
+        // Deeper cool slate-graphite skeleton -> sharpens cleanly on cursor wake
+        const shade = Math.round(112 - p.excite * 58);
+        ctx.strokeStyle = `rgba(${shade}, ${shade + 6}, ${shade + 18}, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = (0.85 + p.depth * 0.32 + p.excite * 0.30) * (zAvg > 0 ? 1.08 : 0.88);
         ctx.beginPath();
         ctx.moveTo(a[0], a[1]);
         ctx.lineTo(b[0], b[1]);
@@ -6719,19 +6816,10 @@ function switchCfgPane(key, btn, opts = {}) {
    3. APP LOGIC (All API endpoints preserved 100%)
    ============================================================================ */
 function syncThemeToggleIcon() {
-  const icon = document.getElementById('themeToggleIcon');
   const btn = document.getElementById('themeToggleBtn');
-  if (!icon) return;
+  if (!btn) return;
   const isLight = document.documentElement.getAttribute('data-theme') === 'light';
-  if (isLight) {
-    // Currently Day -> show Moon icon to switch to Night
-    icon.innerHTML = '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>';
-    if (btn) btn.title = '切换为夜间模式';
-  } else {
-    // Currently Night -> show Sun icon to switch to Day
-    icon.innerHTML = '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>';
-    if (btn) btn.title = '切换为日间模式';
-  }
+  btn.title = isLight ? '当前日间 · 点击切换夜间' : '当前夜间 · 点击切换日间';
 }
 syncThemeToggleIcon();
 
@@ -6844,19 +6932,19 @@ const WbAuroraEngine = (function() {
     return out;
   }
 
-  function drawPanelMorph(panel, blobs, emitStrength, reachPx, dpr) {
+  function drawPanelMorph(panel, snapBlobs, liveBlobs, modeParams, dpr) {
     const W = canvas.width, H = canvas.height;
     const x = panel.x * dpr, y = panel.y * dpr;
     const w = panel.w * dpr, h = panel.h * dpr;
     const rad = panel.rad * dpr;
-    const reach = reachPx * dpr;
+    const { weakEnv, strongEnv, handoffFade } = modeParams;
 
     // 1) Inside rounded panel: contracting/unfurling pastel color blobs
     ctx.save();
     ctx.beginPath();
     roundRectPath(ctx, x, y, w, h, rad);
     ctx.clip();
-    for (const b of blobs) {
+    for (const b of liveBlobs) {
       const a = b.alpha !== undefined ? b.alpha : 1;
       if (a <= 0.006) continue;
       ctx.save();
@@ -6877,8 +6965,8 @@ const WbAuroraEngine = (function() {
     }
     ctx.restore();
 
-    // 2) Outside rounded panel: color-free vertical half-zones radiate white aurora backlight outward!
-    if (emitStrength <= 0.005 || reach <= 1) return;
+    // 2) Outside rounded panel: three-state backlight (pure-white early weak | contracting strict 0 | finished restrained strong)
+    if ((weakEnv <= 0.005 && strongEnv <= 0.005) || handoffFade <= 0.005) return;
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, W, H);
@@ -6886,37 +6974,54 @@ const WbAuroraEngine = (function() {
     ctx.clip('evenodd');
     ctx.globalCompositeOperation = 'lighter';
 
-    const samples = 24;
+    const samples = 28;
     const sliceH = h / samples;
+    const WEAK_REACH = 13 * dpr;
+    const STRONG_REACH = 24 * dpr;
     for (const side of ['left', 'right']) {
       const edgeX = side === 'left' ? x : (x + w);
       const outDir = side === 'left' ? -1 : 1;
       for (let i = 0; i <= samples; i++) {
         const yNorm = i / samples;
         const py = y + yNorm * h;
-        let halfColorCov = 0;
-        for (const b of blobs) {
+
+        let cov0 = 0;
+        for (const b of snapBlobs) {
+          if (b.side !== side) continue;
+          const dy = (yNorm - b.cy) / Math.max(0.06, b.ry * 0.92);
+          const cov = Math.exp(-dy * dy * 1.45);
+          if (cov > cov0) cov0 = cov;
+        }
+        const origColored = smoothstep(0.14, 0.38, cov0);
+        const origPureWhite = 1 - origColored;
+
+        let liveCov = 0;
+        for (const b of liveBlobs) {
           if (b.side !== side) continue;
           const ba = b.alpha !== undefined ? b.alpha : 1;
           const dy = (yNorm - b.cy) / Math.max(0.06, b.ry * 0.92);
           const cov = ba * Math.exp(-dy * dy * 1.45);
-          if (cov > halfColorCov) halfColorCov = cov;
+          if (cov > liveCov) liveCov = cov;
         }
-        const emptyWeight = smoothstep(0.54, 0.10, halfColorCov);
-        const endTaper = smoothstep(0.0, 0.08, yNorm) * smoothstep(1.0, 0.92, yNorm);
-        const wgt = emptyWeight * endTaper * emitStrength;
-        if (wgt <= 0.01) continue;
+        const finishedFactor = smoothstep(0.16, 0.02, liveCov);
 
-        const rOut = reach * (0.78 + 0.34 * wgt);
-        const rVert = sliceH * 2.4;
-        const cx = edgeX + outDir * (rOut * 0.18);
+        const endTaper = smoothstep(0.0, 0.08, yNorm) * smoothstep(1.0, 0.92, yNorm);
+        const weakLvl = origPureWhite * weakEnv;
+        const strongLvl = origColored * finishedFactor * strongEnv;
+        const totalCore = (weakLvl * 0.095 + strongLvl * 0.19) * endTaper * handoffFade;
+        if (totalCore <= 0.004) continue;
+
+        const strongRatio = strongLvl / Math.max(0.001, weakLvl + strongLvl);
+        const rOut = lerp(WEAK_REACH, STRONG_REACH, strongRatio);
+        const rVert = sliceH * 2.25;
+        const cx = edgeX + outDir * (rOut * 0.14);
         ctx.save();
         ctx.translate(cx, py);
         ctx.scale(rOut, rVert);
         const g = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
-        g.addColorStop(0, `rgba(255, 255, 255, ${(0.30 * wgt).toFixed(3)})`);
-        g.addColorStop(0.32, `rgba(232, 244, 255, ${(0.17 * wgt).toFixed(3)})`);
-        g.addColorStop(0.68, `rgba(165, 208, 255, ${(0.06 * wgt).toFixed(3)})`);
+        g.addColorStop(0, `rgba(255, 255, 255, ${totalCore.toFixed(3)})`);
+        g.addColorStop(0.36, `rgba(226, 240, 255, ${(totalCore * 0.56).toFixed(3)})`);
+        g.addColorStop(0.72, `rgba(165, 206, 255, ${(totalCore * 0.18).toFixed(3)})`);
         g.addColorStop(1, 'rgba(147, 197, 253, 0)');
         ctx.fillStyle = g;
         ctx.beginPath();
@@ -6942,37 +7047,56 @@ const WbAuroraEngine = (function() {
 
     const p = clamp((now - activeTrans.startMs) / activeTrans.durationMs, 0, 1);
     const tSec = (now - clockStart) * 0.001;
-    let blobs, emitStrength, reachPx;
+    let snapBlobs, blobs, modeParams;
 
     if (activeTrans.toNight) {
-      const shrinkP = easeInOutCubic(clamp(p / 0.72, 0, 1));
-      const blobFade = p < 0.48
-        ? 1 + 0.14 * Math.sin((p / 0.48) * Math.PI)
-        : 1 - smoothstep(0.48, 0.80, p);
-      blobs = activeTrans.snapBlobs.map(b => ({
+      const shrinkP = easeInOutCubic(clamp(p / 0.56, 0, 1));
+      const blobFade = p < 0.42
+        ? 1 + 0.10 * Math.sin((p / 0.42) * Math.PI)
+        : 1 - smoothstep(0.42, 0.58, p);
+      snapBlobs = activeTrans.snapBlobs;
+      blobs = snapBlobs.map(b => ({
         ...b,
         cx: lerp(b.cx, b.side === 'left' ? -0.02 : 1.02, shrinkP),
-        rx: lerp(b.rx, 0.026, shrinkP),
-        ry: lerp(b.ry, b.ry * 0.56, shrinkP),
-        alpha: clamp(blobFade, 0, 1.2),
+        rx: lerp(b.rx, 0.024, shrinkP),
+        ry: lerp(b.ry, b.ry * 0.54, shrinkP),
+        alpha: clamp(blobFade, 0, 1.15),
       }));
-      emitStrength = easeOutCubic(clamp((p - 0.04) / 0.44, 0, 1)) * (1 - smoothstep(0.76, 1.0, p));
-      reachPx = lerp(6, 44, easeOutCubic(clamp((p - 0.04) / 0.66, 0, 1)));
+      if (p >= 0.72 && !activeTrans.liftedCssMask) {
+        activeTrans.liftedCssMask = true;
+        document.documentElement.classList.remove('aurora-transitioning');
+      }
+      const weakEnv = easeOutCubic(clamp((p - 0.04) / 0.34, 0, 1));
+      const strongRise = easeOutCubic(clamp((p - 0.52) / 0.18, 0, 1));
+      const strongSettle = 1 - 0.45 * smoothstep(0.72, 0.96, p);
+      modeParams = {
+        weakEnv,
+        strongEnv: strongRise * strongSettle,
+        handoffFade: 1 - smoothstep(0.78, 1.0, p),
+      };
     } else {
-      const expandP = easeInOutCubic(clamp((p - 0.12) / 0.88, 0, 1));
-      blobs = computeDayBlobs(tSec).map(b => ({
+      const expandP = easeInOutCubic(clamp((p - 0.14) / 0.86, 0, 1));
+      snapBlobs = computeDayBlobs(tSec);
+      blobs = snapBlobs.map(b => ({
         ...b,
         cx: lerp(b.side === 'left' ? -0.02 : 1.02, b.cx, expandP),
-        rx: lerp(0.026, b.rx, expandP),
-        ry: lerp(b.ry * 0.56, b.ry, expandP),
-        alpha: smoothstep(0.08, 0.46, p),
+        rx: lerp(0.024, b.rx, expandP),
+        ry: lerp(b.ry * 0.54, b.ry, expandP),
+        alpha: smoothstep(0.10, 0.44, p),
       }));
-      emitStrength = (1 - smoothstep(0.08, 0.66, p)) * smoothstep(0.0, 0.10, p);
-      reachPx = lerp(42, 6, easeInOutCubic(clamp(p / 0.66, 0, 1)));
+      modeParams = {
+        weakEnv: 1 - smoothstep(0.04, 0.48, p),
+        strongEnv: (1 - smoothstep(0.06, 0.34, p)) * 0.55,
+        handoffFade: 1,
+      };
+      if (p >= 0.48 && !activeTrans.liftedCssMask) {
+        activeTrans.liftedCssMask = true;
+        document.documentElement.classList.remove('aurora-transitioning');
+      }
     }
 
     for (const panel of activeTrans.panels) {
-      drawPanelMorph(panel, blobs, emitStrength, reachPx, dpr);
+      drawPanelMorph(panel, snapBlobs, blobs, modeParams, dpr);
     }
 
     if (p < 1) {
@@ -6980,7 +7104,7 @@ const WbAuroraEngine = (function() {
     } else {
       activeTrans = null;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      document.documentElement.classList.remove('morphing-aurora');
+      document.documentElement.classList.remove('morphing-aurora', 'aurora-transitioning');
       syncSteady();
     }
   }
@@ -6993,13 +7117,14 @@ const WbAuroraEngine = (function() {
       const panels = collectVisiblePanels();
       if (!panels.length || !ctx) { syncSteady(); return; }
       const now = performance.now();
-      document.documentElement.classList.add('morphing-aurora');
+      document.documentElement.classList.add('morphing-aurora', 'aurora-transitioning');
       activeTrans = {
         toNight,
         startMs: now,
-        durationMs: 1120,
+        durationMs: 1160,
         snapBlobs: computeDayBlobs((now - clockStart) * 0.001),
         panels,
+        liftedCssMask: false,
       };
       if (!transRafId) transRafId = requestAnimationFrame(transFrame);
     },
@@ -7013,6 +7138,14 @@ function toggleTheme() {
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   if (!reduced) {
+    const btn = document.getElementById('themeToggleBtn');
+    if (btn) {
+      btn.classList.remove('anim-to-day', 'anim-to-night');
+      void btn.offsetWidth;
+      btn.classList.add(toDay ? 'anim-to-day' : 'anim-to-night');
+      clearTimeout(window._themeBtnAnimTimer);
+      window._themeBtnAnimTimer = setTimeout(() => btn.classList.remove('anim-to-day', 'anim-to-night'), 660);
+    }
     const sky = document.getElementById('skyTransition');
     if (sky) {
       sky.className = '';
@@ -7021,7 +7154,7 @@ function toggleTheme() {
     }
     root.classList.add('theme-shifting');
     clearTimeout(window._themeShiftTimer);
-    window._themeShiftTimer = setTimeout(() => root.classList.remove('theme-shifting'), 1150);
+    window._themeShiftTimer = setTimeout(() => root.classList.remove('theme-shifting'), 1200);
     WbAuroraEngine.startTransition(!toDay);
   }
 
@@ -7145,7 +7278,8 @@ async function refreshStatus() {
   try {
     const { data } = await api('/api/status');
     document.getElementById('brandBotName').textContent = 'Agy Chat Bot';
-    document.getElementById('topModelPill').textContent = data.runner.model || 'CLI 默认';
+    const topModelEl = document.getElementById('topModelPill');
+    if (topModelEl) topModelEl.textContent = data.runner.model || 'CLI 默认';
 
     const plats = data.platforms || [];
     const onlinePlats = plats.filter(p => p.connected);
