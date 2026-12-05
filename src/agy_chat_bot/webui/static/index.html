@@ -6,7 +6,7 @@
 <title>Agy Chat Bot</title>
 <script>try{var _t=localStorage.getItem('agy_wb_theme');if(_t==='light'||_t==='dark')document.documentElement.setAttribute('data-theme',_t);}catch(e){}</script>
 <link rel="preconnect" href="https://fonts.loli.net">
-<link rel="stylesheet" href="https://fonts.loli.net/css2?family=Nunito:wght@500;600;700;800&family=Noto+Sans+SC:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="https://fonts.loli.net/css2?family=Google+Sans:wght@400;500;600;700&family=Google+Sans+Code:wght@400;500;600&family=Noto+Sans+SC:wght@400;500;600;700&display=swap">
 <style>
   /* ===== Antigravity Monochrome Frosted Hierarchy + Tonal Self-Matched Borders ===== */
   :root, [data-theme="dark"] {
@@ -59,8 +59,8 @@
     --radius: 13px;
     --radius-sm: 8.5px;
     --topbar-h: 50px;
-    --font-sans: "Nunito", "Noto Sans SC", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Microsoft YaHei UI", sans-serif;
-    --font-mono: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
+    --font-sans: "Google Sans", "Google Sans Flex", "Product Sans", "Noto Sans SC", "HarmonyOS Sans SC", "MiSans", "PingFang SC", "Microsoft YaHei UI", sans-serif;
+    --font-mono: "Google Sans Code", "Google Sans", "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
   }
 
   [data-theme="light"] {
@@ -2653,36 +2653,124 @@
     box-shadow: none;
     padding: 8px 4px 10px;
   }
-  .cfg-sheet {
-    background:
-      radial-gradient(62% 54% at 4% 28%, rgba(251, 146, 140, 0.09), transparent 68%),
-      radial-gradient(58% 50% at 96% 24%, rgba(56, 189, 248, 0.09), transparent 68%),
-      radial-gradient(55% 50% at 50% 0%, rgba(52, 211, 153, 0.07), transparent 65%),
-      radial-gradient(60% 52% at 22% 96%, rgba(251, 191, 36, 0.07), transparent 68%),
-      rgba(20, 22, 30, 0.68);
-    backdrop-filter: blur(22px) saturate(145%);
-    -webkit-backdrop-filter: blur(22px) saturate(145%);
-    border: none;
-    border-radius: 16px;
-    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    overflow: hidden;
-    padding: 6px 20px 10px;
+  /* Flowing Color-Wheel Frosted Glass (GPU-composited spectrum rotation, zero border color) */
+  @keyframes agColorWheelFlow {
+    0% { transform: translate(-50%, -50%) rotate(0deg); }
+    100% { transform: translate(-50%, -50%) rotate(360deg); }
   }
-  [data-theme="light"] .cfg-sheet {
-    background:
-      radial-gradient(60% 55% at 0% 35%, rgba(255, 168, 158, 0.16), transparent 64%),
-      radial-gradient(56% 50% at 100% 25%, rgba(125, 211, 252, 0.17), transparent 64%),
-      radial-gradient(52% 46% at 52% 0%, rgba(134, 239, 172, 0.13), transparent 62%),
-      radial-gradient(58% 52% at 16% 100%, rgba(253, 224, 138, 0.16), transparent 64%),
-      radial-gradient(54% 48% at 88% 96%, rgba(196, 181, 253, 0.14), transparent 64%),
-      rgba(255, 255, 255, 0.72);
+  .cfg-sheet,
+  .studio-left,
+  .studio-right,
+  #view-memory .cfg-card,
+  .cli-left,
+  .cli-right {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: rgba(18, 20, 28, 0.72);
     backdrop-filter: blur(24px) saturate(150%);
     -webkit-backdrop-filter: blur(24px) saturate(150%);
-    border: none;
+    border: none !important;
+    border-radius: 16px;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  }
+  .cfg-sheet { padding: 6px 20px 10px; }
+  #view-memory .cfg-card { padding: 16px 20px !important; }
+  .cfg-sheet > *,
+  .studio-left > *,
+  .studio-right > *,
+  #view-memory .cfg-card > *,
+  .cli-left > *,
+  .cli-right > *,
+  .model-inspector > *,
+  .side-inspector > *,
+  .rel-inspector > * {
+    position: relative;
+    z-index: 1;
+  }
+  /* Rotating full-spectrum color wheel (Red -> Orange -> Yellow -> Green -> Cyan -> Blue -> Violet -> Rose -> Red) */
+  .cfg-sheet::before,
+  .studio-left::before,
+  .studio-right::before,
+  #view-memory .cfg-card::before,
+  .cli-left::before,
+  .cli-right::before,
+  .model-inspector::before,
+  .side-inspector::before,
+  .rel-inspector::before {
+    content: "";
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 175%;
+    height: 175%;
+    min-width: 900px;
+    min-height: 900px;
+    z-index: 0;
+    pointer-events: none;
+    background: conic-gradient(
+      from 0deg,
+      rgba(255, 118, 118, 0.14) 0deg,
+      rgba(255, 178, 96, 0.13) 50deg,
+      rgba(250, 224, 112, 0.12) 100deg,
+      rgba(116, 232, 160, 0.13) 155deg,
+      rgba(96, 210, 255, 0.14) 210deg,
+      rgba(148, 148, 255, 0.14) 265deg,
+      rgba(232, 134, 218, 0.13) 315deg,
+      rgba(255, 118, 118, 0.14) 360deg
+    );
+    filter: blur(48px);
+    will-change: transform;
+    animation: agColorWheelFlow 18s linear infinite;
+  }
+  [data-theme="light"] .cfg-sheet,
+  [data-theme="light"] .studio-left,
+  [data-theme="light"] .studio-right,
+  [data-theme="light"] #view-memory .cfg-card,
+  [data-theme="light"] .cli-left,
+  [data-theme="light"] .cli-right {
+    background: rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(26px) saturate(155%);
+    -webkit-backdrop-filter: blur(26px) saturate(155%);
+    border: none !important;
     box-shadow:
-      0 14px 44px rgba(15, 23, 42, 0.06),
-      0 2px 12px rgba(15, 23, 42, 0.03),
-      inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      0 14px 44px rgba(15, 23, 42, 0.058),
+      0 2px 12px rgba(15, 23, 42, 0.028),
+      inset 0 1px 0 rgba(255, 255, 255, 0.94);
+  }
+  [data-theme="light"] .cfg-sheet::before,
+  [data-theme="light"] .studio-left::before,
+  [data-theme="light"] .studio-right::before,
+  [data-theme="light"] #view-memory .cfg-card::before,
+  [data-theme="light"] .cli-left::before,
+  [data-theme="light"] .cli-right::before,
+  [data-theme="light"] .model-inspector::before,
+  [data-theme="light"] .side-inspector::before,
+  [data-theme="light"] .rel-inspector::before {
+    background: conic-gradient(
+      from 0deg,
+      rgba(255, 138, 132, 0.22) 0deg,
+      rgba(255, 196, 118, 0.21) 50deg,
+      rgba(252, 232, 128, 0.19) 100deg,
+      rgba(130, 238, 174, 0.20) 155deg,
+      rgba(116, 214, 255, 0.22) 210deg,
+      rgba(166, 162, 255, 0.21) 265deg,
+      rgba(244, 148, 214, 0.20) 315deg,
+      rgba(255, 138, 132, 0.22) 360deg
+    );
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .cfg-sheet::before,
+    .studio-left::before,
+    .studio-right::before,
+    #view-memory .cfg-card::before,
+    .cli-left::before,
+    .cli-right::before,
+    .model-inspector::before,
+    .side-inspector::before,
+    .rel-inspector::before {
+      animation: none;
+    }
   }
   .cfg-pane-hd {
     padding: 14px 4px 10px;
@@ -2885,29 +2973,27 @@
     font-weight: 700;
   }
 
-  /* Floating Inspectors (Model / Side / Related): matching gradient frosted glass, colorless border */
+  /* Floating Inspectors (Model / Side / Related): flowing color-wheel frosted glass, colorless border */
   .model-inspector,
   .side-inspector,
   .rel-inspector {
-    border: none;
+    border: none !important;
     border-radius: 16px;
+    overflow: hidden;
+    isolation: isolate;
   }
   [data-theme="light"] .model-inspector,
   [data-theme="light"] .side-inspector,
   [data-theme="light"] .rel-inspector {
-    background:
-      radial-gradient(70% 55% at 0% 20%, rgba(255, 168, 158, 0.14), transparent 65%),
-      radial-gradient(70% 55% at 100% 80%, rgba(125, 211, 252, 0.15), transparent 65%),
-      radial-gradient(60% 45% at 50% 0%, rgba(134, 239, 172, 0.10), transparent 62%),
-      rgba(255, 255, 255, 0.78);
-    backdrop-filter: blur(24px) saturate(150%);
-    -webkit-backdrop-filter: blur(24px) saturate(150%);
-    border: none;
+    background: rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(26px) saturate(155%);
+    -webkit-backdrop-filter: blur(26px) saturate(155%);
+    border: none !important;
     border-radius: 16px;
     box-shadow:
       0 16px 46px rgba(15, 23, 42, 0.075),
       0 2px 12px rgba(15, 23, 42, 0.03),
-      inset 0 1px 0 rgba(255, 255, 255, 0.92);
+      inset 0 1px 0 rgba(255, 255, 255, 0.94);
   }
   .rel-info-card,
   .rel-usage-card,
@@ -2942,39 +3028,10 @@
     border: 1px solid var(--border);
   }
 
-  /* 3. Personas / Plugins / Skill & MCP (.studio-grid): matching gradient frosted glass, colorless border */
+  /* 3. Personas / Plugins / Skill & MCP (.studio-grid): inherits flowing color-wheel frosted glass */
   .studio-grid {
     padding: 10px 14px 14px;
     gap: 14px;
-  }
-  .studio-left,
-  .studio-right {
-    background:
-      radial-gradient(62% 54% at 4% 25%, rgba(251, 146, 140, 0.08), transparent 68%),
-      radial-gradient(58% 50% at 96% 78%, rgba(56, 189, 248, 0.08), transparent 68%),
-      rgba(20, 22, 30, 0.68);
-    backdrop-filter: blur(22px) saturate(145%);
-    -webkit-backdrop-filter: blur(22px) saturate(145%);
-    border: none;
-    border-radius: 16px;
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    overflow: hidden;
-  }
-  [data-theme="light"] .studio-left,
-  [data-theme="light"] .studio-right {
-    background:
-      radial-gradient(62% 52% at 0% 30%, rgba(255, 168, 158, 0.14), transparent 64%),
-      radial-gradient(58% 52% at 100% 25%, rgba(125, 211, 252, 0.15), transparent 64%),
-      radial-gradient(55% 48% at 18% 100%, rgba(253, 224, 138, 0.14), transparent 64%),
-      radial-gradient(54% 48% at 88% 95%, rgba(196, 181, 253, 0.12), transparent 64%),
-      rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(24px) saturate(150%);
-    -webkit-backdrop-filter: blur(24px) saturate(150%);
-    border: none;
-    box-shadow:
-      0 14px 42px rgba(15, 23, 42, 0.055),
-      0 2px 10px rgba(15, 23, 42, 0.028),
-      inset 0 1px 0 rgba(255, 255, 255, 0.92);
   }
   .studio-hd {
     background: transparent;
@@ -3012,34 +3069,7 @@
     border-left-color: var(--text-strong) !important;
   }
 
-  /* 4. Memory & RAG (#view-memory): matching gradient frosted glass, colorless border */
-  #view-memory .cfg-card {
-    background:
-      radial-gradient(62% 54% at 4% 25%, rgba(251, 146, 140, 0.08), transparent 68%),
-      radial-gradient(58% 50% at 96% 78%, rgba(56, 189, 248, 0.08), transparent 68%),
-      rgba(20, 22, 30, 0.68);
-    border: none;
-    border-radius: 16px;
-    backdrop-filter: blur(22px) saturate(145%);
-    -webkit-backdrop-filter: blur(22px) saturate(145%);
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    padding: 16px 20px !important;
-  }
-  [data-theme="light"] #view-memory .cfg-card {
-    background:
-      radial-gradient(62% 52% at 0% 30%, rgba(255, 168, 158, 0.14), transparent 64%),
-      radial-gradient(58% 52% at 100% 25%, rgba(125, 211, 252, 0.15), transparent 64%),
-      radial-gradient(55% 48% at 18% 100%, rgba(253, 224, 138, 0.14), transparent 64%),
-      radial-gradient(54% 48% at 88% 95%, rgba(196, 181, 253, 0.12), transparent 64%),
-      rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(24px) saturate(150%);
-    -webkit-backdrop-filter: blur(24px) saturate(150%);
-    border: none;
-    box-shadow:
-      0 14px 42px rgba(15, 23, 42, 0.055),
-      0 2px 10px rgba(15, 23, 42, 0.028),
-      inset 0 1px 0 rgba(255, 255, 255, 0.92);
-  }
+  /* 4. Memory & RAG (#view-memory): inherits flowing color-wheel frosted glass */
   #view-memory .mem-action-bar {
     background: transparent;
     border: none;
@@ -3072,39 +3102,10 @@
     padding: 8px 0 8px 14px;
   }
 
-  /* 5. Agy CLI (#view-cli): matching gradient frosted glass, colorless border */
+  /* 5. Agy CLI (#view-cli): inherits flowing color-wheel frosted glass */
   .cli-grid {
     padding: 10px 14px 14px;
     gap: 14px;
-  }
-  .cli-left,
-  .cli-right {
-    background:
-      radial-gradient(62% 54% at 4% 25%, rgba(251, 146, 140, 0.08), transparent 68%),
-      radial-gradient(58% 50% at 96% 78%, rgba(56, 189, 248, 0.08), transparent 68%),
-      rgba(20, 22, 30, 0.68);
-    backdrop-filter: blur(22px) saturate(145%);
-    -webkit-backdrop-filter: blur(22px) saturate(145%);
-    border: none;
-    border-radius: 16px;
-    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.06);
-    overflow: hidden;
-  }
-  [data-theme="light"] .cli-left,
-  [data-theme="light"] .cli-right {
-    background:
-      radial-gradient(62% 52% at 0% 30%, rgba(255, 168, 158, 0.14), transparent 64%),
-      radial-gradient(58% 52% at 100% 25%, rgba(125, 211, 252, 0.15), transparent 64%),
-      radial-gradient(55% 48% at 18% 100%, rgba(253, 224, 138, 0.14), transparent 64%),
-      radial-gradient(54% 48% at 88% 95%, rgba(196, 181, 253, 0.12), transparent 64%),
-      rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(24px) saturate(150%);
-    -webkit-backdrop-filter: blur(24px) saturate(150%);
-    border: none;
-    box-shadow:
-      0 14px 42px rgba(15, 23, 42, 0.055),
-      0 2px 10px rgba(15, 23, 42, 0.028),
-      inset 0 1px 0 rgba(255, 255, 255, 0.92);
   }
   .cli-hd {
     background: transparent;

@@ -308,11 +308,11 @@ def _pick_crisp_fonts(root: Any) -> tuple[str, str]:
         from tkinter import font as tkfont
 
         fams = set(tkfont.families(root))
-        for cand in ("Microsoft YaHei UI", "Segoe UI", "PingFang SC", "Noto Sans CJK SC"):
+        for cand in ("Google Sans", "Google Sans Text", "Google Sans Display", "Product Sans", "Microsoft YaHei UI", "Segoe UI", "PingFang SC", "Noto Sans CJK SC"):
             if cand in fams:
                 ui_font = cand
                 break
-        for cand in ("Cascadia Mono", "JetBrains Mono", "Cascadia Code", "Consolas", "Courier New"):
+        for cand in ("Google Sans Code", "Google Sans Mono", "Cascadia Mono", "JetBrains Mono", "Cascadia Code", "Consolas", "Courier New"):
             if cand in fams:
                 mono_font = cand
                 break
