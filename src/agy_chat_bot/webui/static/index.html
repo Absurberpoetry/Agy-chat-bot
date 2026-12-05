@@ -3154,7 +3154,7 @@
     background: rgba(15, 23, 42, 0.045);
     border-color: var(--input-focus-border);
   }
-  /* ===== Smooth Circular View Transition for Day/Night Theme Switch ===== */
+  /* ===== Sunrise / Sunset Horizon View Transition + Aurora Morph + Day Soft Shadows ===== */
   ::view-transition-old(root),
   ::view-transition-new(root) {
     animation: none;
@@ -3163,14 +3163,88 @@
   ::view-transition-new(root) {
     z-index: 9999;
   }
-  html.theme-fading,
-  html.theme-fading body,
-  html.theme-fading .topbar,
-  html.theme-fading .cfg-sheet,
-  html.theme-fading .studio-left,
-  html.theme-fading .studio-right,
-  html.theme-fading #view-memory .cfg-card {
-    transition: background-color 320ms cubic-bezier(0.22, 1, 0.36, 1), color 260ms ease, border-color 260ms ease !important;
+  #horizonSweep {
+    position: fixed;
+    left: 0; right: 0;
+    height: 200px;
+    pointer-events: none;
+    z-index: 10000;
+    opacity: 0;
+  }
+  #horizonSweep.sunrise {
+    background: linear-gradient(180deg, transparent 0%, rgba(255, 214, 145, 0.36) 45%, rgba(255, 245, 224, 0.56) 75%, transparent 100%);
+    animation: wbSweepUp 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  #horizonSweep.sunset {
+    background: linear-gradient(180deg, transparent 0%, rgba(56, 130, 246, 0.34) 40%, rgba(165, 206, 255, 0.42) 70%, transparent 100%);
+    animation: wbSweepDown 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  }
+  @keyframes wbSweepUp {
+    0% { bottom: -180px; opacity: 0; }
+    20% { opacity: 1; }
+    85% { opacity: 0.72; }
+    100% { bottom: 105vh; opacity: 0; }
+  }
+  @keyframes wbSweepDown {
+    0% { top: -180px; opacity: 0; }
+    20% { opacity: 1; }
+    85% { opacity: 0.72; }
+    100% { top: 105vh; opacity: 0; }
+  }
+  /* Aurora morph: Day interior pastel clouds expand outward to edges on Night, contract inward on Day */
+  html.morph-to-night .cfg-sheet,
+  html.morph-to-night .studio-left,
+  html.morph-to-night .studio-right,
+  html.morph-to-night #view-memory .cfg-card,
+  html.morph-to-night .cli-left,
+  html.morph-to-night .cli-right {
+    animation: wbAuroraExpand 680ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  html.morph-to-day .cfg-sheet::before,
+  html.morph-to-day .cfg-sheet::after,
+  html.morph-to-day .studio-left::before,
+  html.morph-to-day .studio-right::before,
+  html.morph-to-day #view-memory .cfg-card::before,
+  html.morph-to-day .cli-left::before,
+  html.morph-to-day .cli-right::before {
+    animation: wbAuroraContract 680ms cubic-bezier(0.22, 1, 0.36, 1) both !important;
+  }
+  @keyframes wbAuroraExpand {
+    0% { box-shadow: inset 0 0 32px rgba(186, 220, 255, 0.16), 0 0 0 rgba(147, 197, 253, 0); }
+    55% { box-shadow: 0 0 36px rgba(186, 220, 255, 0.24), 0 0 64px rgba(59, 130, 246, 0.18); }
+    100% { box-shadow: none; }
+  }
+  @keyframes wbAuroraContract {
+    0% { transform: scale(1.38); opacity: 0.3; filter: blur(48px); }
+    100% { transform: scale(1); opacity: 1; filter: blur(38px); }
+  }
+  /* Day-mode counterpart to Night backlight: crisp soft drop shadows on headings & buttons */
+  [data-theme="light"] .brand-title,
+  [data-theme="light"] .cfg-pane-hd h3,
+  [data-theme="light"] .studio-hd h3,
+  [data-theme="light"] .wb-usage-title,
+  [data-theme="light"] .term-title {
+    text-shadow: 0 2px 8px rgba(15, 23, 42, 0.10);
+  }
+  [data-theme="light"] button:not(.ghost):not(.top-tab):not(.top-act):not(.cfg-tab):not(.term-pill) {
+    background: #FFFFFF;
+    border-color: rgba(15, 23, 42, 0.07);
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.065), 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  [data-theme="light"] button:not(.ghost):not(.top-tab):not(.top-act):not(.cfg-tab):not(.term-pill):hover:not(:disabled) {
+    background: #FFFFFF;
+    box-shadow: 0 6px 16px rgba(15, 23, 42, 0.10), 0 2px 4px rgba(15, 23, 42, 0.05);
+    transform: translateY(-1px);
+  }
+  [data-theme="light"] button.primary {
+    background: #0f172a;
+    color: #ffffff;
+    border-color: #0f172a;
+    box-shadow: 0 4px 14px rgba(15, 23, 42, 0.18);
+  }
+  [data-theme="light"] button.primary:hover:not(:disabled) {
+    background: #1e293b;
+    box-shadow: 0 7px 20px rgba(15, 23, 42, 0.24);
   }
 
   /* ===== Token Usage Modal (#usageModal) — Clean Borderless Swiss Editorial Redesign ===== */
@@ -3324,6 +3398,7 @@
 </style>
 </head>
 <body>
+<div id="horizonSweep" aria-hidden="true"></div>
 
 <!-- Full-Screen Morphing Geometric Matrix Canvas (Trajectory expressed via glyph morphs, no mouse tail!) -->
 <canvas id="matrixCanvas" aria-hidden="true"></canvas>
@@ -6693,10 +6768,25 @@ function syncThemeToggleIcon() {
 }
 syncThemeToggleIcon();
 
-function toggleTheme(ev) {
+function toggleTheme() {
   const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
+  const isSunrise = next === 'light';
+  const root = document.documentElement;
+
+  const triggerHorizonBand = () => {
+    const sw = document.getElementById('horizonSweep');
+    if (sw) {
+      sw.className = '';
+      void sw.offsetWidth;
+      sw.className = isSunrise ? 'sunrise' : 'sunset';
+    }
+    root.classList.remove('morph-to-day', 'morph-to-night');
+    root.classList.add(isSunrise ? 'morph-to-day' : 'morph-to-night');
+    setTimeout(() => root.classList.remove('morph-to-day', 'morph-to-night'), 740);
+  };
+
   const apply = () => {
-    document.documentElement.setAttribute('data-theme', next);
+    root.setAttribute('data-theme', next);
     localStorage.setItem('agy_wb_theme', next);
     syncThemeToggleIcon();
     MatrixBG.refreshTheme();
@@ -6704,22 +6794,22 @@ function toggleTheme(ev) {
 
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   if (!reduced && typeof document.startViewTransition === 'function') {
-    const btn = document.getElementById('themeToggleBtn');
-    const rect = btn ? btn.getBoundingClientRect() : null;
-    const x = ev && typeof ev.clientX === 'number' ? ev.clientX : (rect ? rect.left + rect.width / 2 : window.innerWidth - 40);
-    const y = ev && typeof ev.clientY === 'number' ? ev.clientY : (rect ? rect.top + rect.height / 2 : 25);
-    const endR = Math.hypot(Math.max(x, window.innerWidth - x), Math.max(y, window.innerHeight - y));
+    triggerHorizonBand();
     const vt = document.startViewTransition(apply);
     vt.ready.then(() => {
-      document.documentElement.animate(
-        { clipPath: [`circle(0px at ${x}px ${y}px)`, `circle(${endR}px at ${x}px ${y}px)`] },
-        { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', pseudoElement: '::view-transition-new(root)' }
-      );
+      // Sunrise: rises smoothly from bottom horizon; Sunset: descends from top sky
+      const frames = isSunrise
+        ? { clipPath: ['inset(100% 0 0 0)', 'inset(0% 0 0 0)'] }
+        : { clipPath: ['inset(0 0 100% 0)', 'inset(0 0 0% 0)'] };
+      root.animate(frames, {
+        duration: 680,
+        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+        pseudoElement: '::view-transition-new(root)',
+      });
     }).catch(() => {});
   } else {
-    document.documentElement.classList.add('theme-fading');
+    triggerHorizonBand();
     apply();
-    setTimeout(() => document.documentElement.classList.remove('theme-fading'), 360);
   }
 }
 

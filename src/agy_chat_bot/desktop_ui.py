@@ -239,7 +239,8 @@ def apply_windows_titlebar_theme(hwnd: int, *, dark: bool = False) -> bool:
             ctypes.byref(val_text),
             ctypes.sizeof(val_text),
         )
-        val_border = ctypes.c_uint(border_ref)
+        # DWMWA_BORDER_COLOR (34) = DWMWA_COLOR_NONE (0xFFFFFFFE) -> completely colorless window border!
+        val_border = ctypes.c_uint(0xFFFFFFFE)
         dwmapi.DwmSetWindowAttribute(
             ctypes.c_void_p(hwnd),
             ctypes.c_uint(34),
@@ -2093,6 +2094,12 @@ class _WebViewBridge:
     def request_close(self) -> None:
         self._owner._api_request_close()
 
+    def minimize_window(self) -> None:
+        self._owner._api_minimize()
+
+    def toggle_maximize(self) -> None:
+        self._owner._api_toggle_maximize()
+
 
 class _WebViewDesktopApp:
     """Modern Hardware-Accelerated Edge WebView2 Native Desktop Console.
@@ -2162,7 +2169,37 @@ class _WebViewDesktopApp:
         with contextlib.suppress(Exception):
             hwnd = int(ctypes.windll.user32.FindWindowW(None, self.WINDOW_TITLE) or 0)
             if hwnd:
+                # Preserve WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX for Win11 Aero Snap & resize
+                GWL_STYLE = -16
+                WS_THICKFRAME = 0x00040000
+                WS_MAXIMIZEBOX = 0x00010000
+                WS_MINIMIZEBOX = 0x00020000
+                user32 = ctypes.windll.user32
+                style = user32.GetWindowLongW(ctypes.c_void_p(hwnd), GWL_STYLE)
+                user32.SetWindowLongW(
+                    ctypes.c_void_p(hwnd),
+                    GWL_STYLE,
+                    style | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX,
+                )
                 apply_windows_titlebar_theme(hwnd, dark=(self._theme_mode == "dark"))
+
+    def _api_minimize(self) -> None:
+        if self._window is not None:
+            with contextlib.suppress(Exception):
+                self._window.minimize()
+
+    def _api_toggle_maximize(self) -> None:
+        if os.name == "nt":
+            with contextlib.suppress(Exception):
+                hwnd = int(ctypes.windll.user32.FindWindowW(None, self.WINDOW_TITLE) or 0)
+                if hwnd:
+                    user32 = ctypes.windll.user32
+                    is_zoomed = bool(user32.IsZoomed(ctypes.c_void_p(hwnd)))
+                    user32.ShowWindow(ctypes.c_void_p(hwnd), 9 if is_zoomed else 3)  # SW_RESTORE=9, SW_MAXIMIZE=3
+                    return
+        if self._window is not None:
+            with contextlib.suppress(Exception):
+                self._window.maximize()
 
     def _api_get_init(self) -> dict[str, Any]:
         log_hint = str(self._log_file_path) if self._log_file_path else str(self._work_dir / "bot.log")
@@ -2258,6 +2295,8 @@ class _WebViewDesktopApp:
             width=1080,
             height=700,
             min_size=(760, 520),
+            frameless=True,
+            easy_drag=False,
             background_color=bg,
         )
 
