@@ -260,10 +260,65 @@ def enable_windows_dark_titlebar(hwnd: int, *, dark: bool = False) -> bool:
 
 
 def _enable_windows_dpi_awareness() -> None:
+    """Enable Per-Monitor V2 HiDPI awareness on Windows so Tk renders at crisp native pixels."""
     if os.name != "nt":
         return
+    try:
+        # DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2 = -4 (Win10 1703+ / Win11)
+        user32 = ctypes.windll.user32
+        if hasattr(user32, "SetProcessDpiAwarenessContext"):
+            if user32.SetProcessDpiAwarenessContext(ctypes.c_void_p(-4)):
+                return
+    except Exception:
+        pass
+    try:
+        # Fallback: PROCESS_PER_MONITOR_DPI_AWARE = 2
+        ctypes.windll.shcore.SetProcessDpiAwareness(2)
+        return
+    except Exception:
+        pass
     with contextlib.suppress(Exception):
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
+
+
+def _get_windows_dpi(hwnd: int = 0) -> int:
+    """Query actual monitor/system DPI on Windows (96 = 100%, 120 = 125%, 144 = 150%, 192 = 200%)."""
+    if os.name != "nt":
+        return 96
+    try:
+        user32 = ctypes.windll.user32
+        if hwnd and hasattr(user32, "GetDpiForWindow"):
+            d = int(user32.GetDpiForWindow(ctypes.c_void_p(hwnd)))
+            if d >= 72:
+                return d
+        if hasattr(user32, "GetDpiForSystem"):
+            d = int(user32.GetDpiForSystem())
+            if d >= 72:
+                return d
+    except Exception:
+        pass
+    return 96
+
+
+def _pick_crisp_fonts(root: Any) -> tuple[str, str]:
+    """Select the sharpest available UI sans-serif and monospace fonts on the host OS."""
+    ui_font = "Microsoft YaHei UI"
+    mono_font = "Consolas"
+    try:
+        from tkinter import font as tkfont
+
+        fams = set(tkfont.families(root))
+        for cand in ("Microsoft YaHei UI", "Segoe UI", "PingFang SC", "Noto Sans CJK SC"):
+            if cand in fams:
+                ui_font = cand
+                break
+        for cand in ("Cascadia Mono", "JetBrains Mono", "Cascadia Code", "Consolas", "Courier New"):
+            if cand in fams:
+                mono_font = cand
+                break
+    except Exception:
+        pass
+    return ui_font, mono_font
 
 
 def _open_path_in_os(target: Path) -> None:
@@ -297,36 +352,36 @@ _THEMES: dict[str, dict[str, str]] = {
     "light": {
         "mode": "light",
         "bg": "#ffffff",
-        "bg_soft": "#f4f6fa",
+        "bg_soft": "#ffffff",
         "surface": "#ffffff",
-        "well": "#eef1f6",
-        "well_hover": "#e2e6ef",
-        "border": "#e2e6ef",
+        "well": "#f4f6fa",
+        "well_hover": "#e8ecf4",
+        "border": "#e5e8f0",
         "border_hi": "#cbd2e0",
-        "shadow_far": "#edf0f7",
-        "shadow_mid": "#e1e5ef",
-        "shadow_near": "#d2d8e6",
-        "ink": "#111318",
-        "ink_hover": "#252936",
-        "ink_2": "#2d3240",
-        "muted": "#646b7d",
-        "dim": "#949cad",
+        "shadow_far": "#ffffff",
+        "shadow_mid": "#f3f5f9",
+        "shadow_near": "#e5e8f0",
+        "ink": "#0f172a",
+        "ink_hover": "#1e293b",
+        "ink_2": "#1e293b",
+        "muted": "#475569",
+        "dim": "#64748b",
         "white": "#ffffff",
-        "btn_pri_bg": "#111318",
-        "btn_pri_hover": "#262b38",
-        "btn_pri_press": "#07080b",
+        "btn_pri_bg": "#0f172a",
+        "btn_pri_hover": "#1e293b",
+        "btn_pri_press": "#020617",
         "btn_pri_fg": "#ffffff",
-        "btn_pri_sheen": "#343a4c",
+        "btn_pri_sheen": "#334155",
         "btn_sec_bg": "#ffffff",
-        "btn_sec_hover": "#f6f8fc",
-        "btn_sec_press": "#ebeff6",
-        "btn_sec_border": "#dce1ec",
-        "btn_sec_fg": "#242836",
-        "btn_sec_fg_hover": "#111318",
-        "seg_pill_bg": "#111318",
+        "btn_sec_hover": "#f8fafc",
+        "btn_sec_press": "#eef2f7",
+        "btn_sec_border": "#d8dee9",
+        "btn_sec_fg": "#1e293b",
+        "btn_sec_fg_hover": "#0f172a",
+        "seg_pill_bg": "#0f172a",
         "seg_pill_fg": "#ffffff",
-        "seg_pill_shadow": "#ccd2df",
-        "logo_bg": "#111318",
+        "seg_pill_shadow": "#cbd5e1",
+        "logo_bg": "#0f172a",
         "logo_fg": "#ffffff",
         "ok": "#16a34a",
         "warn_bg": "#fef3c7",
@@ -334,12 +389,12 @@ _THEMES: dict[str, dict[str, str]] = {
         "err_bg": "#fee2e2",
         "err_fg": "#b91c1c",
         "msg_err_fg": "#991b1b",
-        "scroll_thumb": "#cdd3e0",
-        "scroll_active": "#8d96aa",
-        "field_wave": "#e4e8f2",
-        "poly_base": "#9ca3b5",
-        "poly_active": "#475066",
-        "poly_link": "#c5ccdc",
+        "scroll_thumb": "#cbd5e1",
+        "scroll_active": "#94a3b8",
+        "field_wave": "#eef1f7",
+        "poly_base": "#cbd2df",
+        "poly_active": "#64748b",
+        "poly_link": "#dce2ee",
     },
     "dark": {
         "mode": "dark",
@@ -349,31 +404,31 @@ _THEMES: dict[str, dict[str, str]] = {
         "well": "#1a1c24",
         "well_hover": "#232631",
         "border": "#232630",
-        "border_hi": "#343948",
+        "border_hi": "#3a4052",
         "shadow_far": "#0b0c0f",
         "shadow_mid": "#0e1015",
         "shadow_near": "#14161e",
-        "ink": "#f3f4f6",
+        "ink": "#f8fafc",
         "ink_hover": "#ffffff",
-        "ink_2": "#d1d5db",
-        "muted": "#8e95a5",
-        "dim": "#606678",
+        "ink_2": "#e2e8f0",
+        "muted": "#94a3b8",
+        "dim": "#6b7280",
         "white": "#ffffff",
-        "btn_pri_bg": "#eceef2",
+        "btn_pri_bg": "#f1f5f9",
         "btn_pri_hover": "#ffffff",
-        "btn_pri_press": "#d4d8e2",
+        "btn_pri_press": "#cbd5e1",
         "btn_pri_fg": "#0b0c0f",
         "btn_pri_sheen": "#ffffff",
-        "btn_sec_bg": "#181a21",
-        "btn_sec_hover": "#20232d",
-        "btn_sec_press": "#13151b",
-        "btn_sec_border": "#2a2e3b",
-        "btn_sec_fg": "#d6dae3",
+        "btn_sec_bg": "#161820",
+        "btn_sec_hover": "#1f222d",
+        "btn_sec_press": "#11131a",
+        "btn_sec_border": "#2a2f3d",
+        "btn_sec_fg": "#e2e8f0",
         "btn_sec_fg_hover": "#ffffff",
-        "seg_pill_bg": "#eceef2",
+        "seg_pill_bg": "#f1f5f9",
         "seg_pill_fg": "#0b0c0f",
         "seg_pill_shadow": "#090a0d",
-        "logo_bg": "#eceef2",
+        "logo_bg": "#f1f5f9",
         "logo_fg": "#0b0c0f",
         "ok": "#34d399",
         "warn_bg": "#2e2412",
@@ -383,9 +438,9 @@ _THEMES: dict[str, dict[str, str]] = {
         "msg_err_fg": "#fca5a5",
         "scroll_thumb": "#2c303d",
         "scroll_active": "#4a5064",
-        "field_wave": "#1f222c",
-        "poly_base": "#5b6275",
-        "poly_active": "#c7d2fe",
+        "field_wave": "#1d2029",
+        "poly_base": "#4b5263",
+        "poly_active": "#cbd5e1",
         "poly_link": "#2c3140",
     },
 }
@@ -491,8 +546,11 @@ def _draw_rounded_rect(
 
 
 class _AntigravityPillButton:
-    """Full-pill Google Antigravity button with floating anti-gravity hover lift,
-    multi-layer soft shadow, light-sheen glide, and expanding click ripple."""
+    """Razor-sharp native ClearType button (Frame + Label) with smooth hover/press color interpolation.
+
+    Avoids Tkinter Canvas smooth=True splines (which have 1-bit aliased GDI edges on Windows),
+    delivering crisp HiDPI subpixel typography and clean 1px architectural borders.
+    """
 
     def __init__(
         self,
@@ -503,9 +561,9 @@ class _AntigravityPillButton:
         command: Callable[[], None],
         parent_bg: str,
         variant: str = "white",  # "black" | "white" | "ghost"
-        font: tuple[Any, ...] = ("Microsoft YaHei UI", 9),
-        height: int = 36,
-        padx: int = 18,
+        font: tuple[Any, ...] = ("Microsoft YaHei UI", 10),
+        height: int = 34,
+        padx: int = 16,
         shadow: bool = True,
         min_width: int = 0,
         theme: dict[str, str] | None = None,
@@ -516,11 +574,8 @@ class _AntigravityPillButton:
         self._parent_bg = parent_bg
         self._variant = variant
         self._font = font
-        self._height = height
         self._padx = padx
-        self._radius = height / 2.0  # Full Antigravity pill shape!
-        self._shadow = shadow
-        self._min_width = min_width
+        self._pady = max(5, (height - 20) // 2)
         self._theme: dict[str, str] = theme or _THEMES["light"]
 
         self._hover_target = 0.0
@@ -528,64 +583,42 @@ class _AntigravityPillButton:
         self._press_t = 0.0
         self._pressed = False
         self._hovered = False
-        self._sheen_x: float = -1.0
-        self._ripple_t: float = -1.0
-        self._ripple_cx: float = 0.0
-        self._ripple_cy: float = 0.0
 
-        pad_b = 7 if shadow else 3
-        pad_t = 3 if shadow else 2
-        pad_x_extra = 6 if shadow else 2
-        self._pad_l = pad_x_extra // 2
-        self._pad_t = pad_t
-        self._pad_r = pad_x_extra - self._pad_l
-        self._pad_b = pad_b
-
-        width = self._measure_width(text)
-        self.widget = tk_mod.Canvas(
-            parent,
-            width=width,
-            height=height + self._pad_t + self._pad_b,
-            bg=parent_bg,
-            highlightthickness=0,
-            bd=0,
+        # Outer 1px hairline border frame (transparent for ghost, solid for primary/secondary)
+        self.widget = tk_mod.Frame(parent, bg=parent_bg, bd=0, highlightthickness=0, cursor="hand2")
+        self._label = tk_mod.Label(
+            self.widget,
+            text=text,
+            font=font,
+            padx=padx,
+            pady=self._pady,
             cursor="hand2",
+            bd=0,
         )
+        pad_border = 0 if variant == "ghost" else 1
+        self._label.pack(fill="both", expand=True, padx=pad_border, pady=pad_border)
         self._redraw()
-        self.widget.bind("<Enter>", self._on_enter)
-        self.widget.bind("<Leave>", self._on_leave)
-        self.widget.bind("<ButtonPress-1>", self._on_press)
-        self.widget.bind("<ButtonRelease-1>", self._on_release)
 
-    def _measure_width(self, text: str) -> int:
-        from tkinter import font as tkfont
-
-        try:
-            f = tkfont.Font(font=self._font)
-            tw = f.measure(text)
-        except Exception:
-            tw = len(text) * 10
-        w = max(self._min_width, tw + self._padx * 2)
-        return int(w + self._pad_l + self._pad_r)
+        for w in (self.widget, self._label):
+            w.bind("<Enter>", self._on_enter)
+            w.bind("<Leave>", self._on_leave)
+            w.bind("<ButtonPress-1>", self._on_press)
+            w.bind("<ButtonRelease-1>", self._on_release)
 
     def set_text(self, text: str) -> None:
         self._text = text
-        new_w = self._measure_width(text)
-        if int(self.widget.cget("width")) != new_w:
-            self.widget.configure(width=new_w)
-        self._redraw()
+        self._label.configure(text=text)
 
     def set_theme(self, theme: dict[str, str], parent_bg: str) -> None:
         self._theme = theme
         self._parent_bg = parent_bg
-        self.widget.configure(bg=parent_bg)
         self._redraw()
 
     def step_animation(self) -> bool:
         dirty = False
         diff_h = self._hover_target - self._hover_t
-        if abs(diff_h) > 0.006:
-            self._hover_t += diff_h * 0.24
+        if abs(diff_h) > 0.01:
+            self._hover_t += diff_h * 0.28
             dirty = True
         elif self._hover_t != self._hover_target:
             self._hover_t = self._hover_target
@@ -593,23 +626,11 @@ class _AntigravityPillButton:
 
         press_target = 1.0 if self._pressed else 0.0
         diff_p = press_target - self._press_t
-        if abs(diff_p) > 0.01:
-            self._press_t += diff_p * 0.36
+        if abs(diff_p) > 0.015:
+            self._press_t += diff_p * 0.42
             dirty = True
         elif self._press_t != press_target:
             self._press_t = press_target
-            dirty = True
-
-        if self._sheen_x >= 0.0:
-            self._sheen_x += 0.075
-            if self._sheen_x > 1.35:
-                self._sheen_x = -1.0
-            dirty = True
-
-        if self._ripple_t >= 0.0:
-            self._ripple_t += 0.085
-            if self._ripple_t >= 1.0:
-                self._ripple_t = -1.0
             dirty = True
 
         if dirty:
@@ -617,107 +638,38 @@ class _AntigravityPillButton:
         return dirty
 
     def _redraw(self) -> None:
-        c = self.widget
-        c.delete("all")
-        w = int(c.cget("width"))
-        h = int(c.cget("height"))
-
-        lift = -2.0 * self._hover_t + 2.2 * self._press_t
-        x1 = self._pad_l + 1
-        y1 = self._pad_t + lift
-        x2 = w - self._pad_r - 1
-        y2 = h - self._pad_b - 1 + lift
-        r = (y2 - y1) / 2.0
-
         th = self._theme
-        is_dark = th["mode"] == "dark"
-
-        # Anti-gravity floating shadow beneath pill button
-        if self._shadow:
-            s_grow = self._hover_t * 1.6 - self._press_t * 1.8
-            s1 = max(1.0, 1.8 + s_grow * 0.5)
-            s2 = max(1.5, 3.6 + s_grow * 0.9)
-            s3 = max(2.0, 5.4 + s_grow * 1.3)
-            if is_dark:
-                c_far = _lerp_hex(self._parent_bg, "#07080b", 0.55 + 0.25 * self._hover_t)
-                c_mid = _lerp_hex(self._parent_bg, "#050608", 0.65 + 0.20 * self._hover_t)
-                c_near = _lerp_hex(self._parent_bg, "#020203", 0.72 + 0.18 * self._hover_t)
-            elif self._variant == "black":
-                c_far = _lerp_hex(self._parent_bg, "#d4d8e2", 0.50 + 0.25 * self._hover_t)
-                c_mid = _lerp_hex(self._parent_bg, "#b0b6c4", 0.55 + 0.25 * self._hover_t)
-                c_near = _lerp_hex(self._parent_bg, "#848b99", 0.50 + 0.20 * self._hover_t)
-            else:
-                c_far = _lerp_hex(self._parent_bg, "#eaedf2", 0.65 + 0.25 * self._hover_t)
-                c_mid = _lerp_hex(self._parent_bg, "#dadfe8", 0.60 + 0.25 * self._hover_t)
-                c_near = _lerp_hex(self._parent_bg, "#c8ced9", 0.55 + 0.20 * self._hover_t)
-            _draw_rounded_rect(c, x1 - 1, y1 + s3, x2 + 1, y2 + s3, r, fill=c_far, outline="")
-            _draw_rounded_rect(c, x1, y1 + s2, x2, y2 + s2, r, fill=c_mid, outline="")
-            _draw_rounded_rect(c, x1 + 0.5, y1 + s1, x2 - 0.5, y2 + s1, r, fill=c_near, outline="")
-
         if self._variant == "black":
-            fill = _lerp_hex(th["btn_pri_bg"], th["btn_pri_hover"], self._hover_t * 0.78)
-            if self._press_t > 0.1:
+            fill = _lerp_hex(th["btn_pri_bg"], th["btn_pri_hover"], self._hover_t * 0.85)
+            if self._press_t > 0.15:
                 fill = th["btn_pri_press"]
-            outline = fill
+            border = fill
             fg = th["btn_pri_fg"]
         elif self._variant == "ghost":
-            fill = _lerp_hex(self._parent_bg, th["well"], self._hover_t)
-            outline = _lerp_hex(self._parent_bg, th["border"], self._hover_t)
+            fill = _lerp_hex(self._parent_bg, th["well"], self._hover_t * 0.75)
+            border = fill
             fg = _lerp_hex(th["muted"], th["ink"], self._hover_t)
         else:
             fill = _lerp_hex(th["btn_sec_bg"], th["btn_sec_hover"], self._hover_t)
-            if self._press_t > 0.1:
+            if self._press_t > 0.15:
                 fill = th["btn_sec_press"]
-            outline = _lerp_hex(th["btn_sec_border"], th["border_hi"], self._hover_t * 0.85)
+            border = _lerp_hex(th["btn_sec_border"], th["ink"], self._hover_t * 0.45)
             fg = _lerp_hex(th["btn_sec_fg"], th["btn_sec_fg_hover"], self._hover_t)
 
-        _draw_rounded_rect(c, x1, y1, x2, y2, r, fill=fill, outline=outline, width=1)
-
-        # Diagonal specular sheen glide on primary pill hover
-        if self._variant == "black" and 0.0 <= self._sheen_x <= 1.25:
-            bw = x2 - x1
-            sx = x1 + bw * self._sheen_x
-            sw = 18
-            sheen_pts = [
-                max(x1 + r * 0.5, sx - sw), y2 - 2,
-                min(x2 - r * 0.5, sx - sw + 11), y1 + 2,
-                min(x2 - r * 0.5, sx + 11), y1 + 2,
-                max(x1 + r * 0.5, sx), y2 - 2,
-            ]
-            c.create_polygon(sheen_pts, fill=th["btn_pri_sheen"], outline="")
-
-        # Expanding ripple ring on click
-        if 0.0 <= self._ripple_t < 1.0:
-            max_r = max(x2 - x1, y2 - y1) * 0.6
-            rad = 4.0 + max_r * (1.0 - (1.0 - self._ripple_t) ** 2)
-            ring_col = _lerp_hex(th["btn_pri_fg"], fill, self._ripple_t) if self._variant == "black" else _lerp_hex(th["ink"], fill, self._ripple_t)
-            rx1 = max(x1 + 3, self._ripple_cx - rad)
-            ry1 = max(y1 + 3, self._ripple_cy - rad)
-            rx2 = min(x2 - 3, self._ripple_cx + rad)
-            ry2 = min(y2 - 3, self._ripple_cy + rad)
-            if rx2 > rx1 and ry2 > ry1:
-                c.create_oval(rx1, ry1, rx2, ry2, outline=ring_col, width=1.2)
-
-        cx = (x1 + x2) / 2.0
-        cy = (y1 + y2) / 2.0
-        c.create_text(cx, cy, text=self._text, fill=fg, font=self._font)
+        self.widget.configure(bg=border)
+        self._label.configure(bg=fill, fg=fg)
 
     def _on_enter(self, _e: Any) -> None:
         self._hovered = True
         self._hover_target = 1.0
-        if self._variant == "black":
-            self._sheen_x = 0.0
 
     def _on_leave(self, _e: Any) -> None:
         self._hovered = False
         self._pressed = False
         self._hover_target = 0.0
 
-    def _on_press(self, e: Any) -> None:
+    def _on_press(self, _e: Any) -> None:
         self._pressed = True
-        self._ripple_cx = float(getattr(e, "x", 0))
-        self._ripple_cy = float(getattr(e, "y", 0))
-        self._ripple_t = 0.0
 
     def _on_release(self, _e: Any) -> None:
         was_pressed = self._pressed
@@ -727,7 +679,7 @@ class _AntigravityPillButton:
 
 
 class _SlidingSegmentedControl:
-    """Full-pill fluid segmented control where a jet-black pill glides smoothly between items."""
+    """Crisp native ClearType underline tab strip with a smooth sliding 2px bottom indicator."""
 
     def __init__(
         self,
@@ -738,9 +690,9 @@ class _SlidingSegmentedControl:
         initial_key: str,
         on_change: Callable[[str], None],
         parent_bg: str,
-        font: tuple[Any, ...] = ("Microsoft YaHei UI", 8),
+        font: tuple[Any, ...] = ("Microsoft YaHei UI", 9),
         height: int = 32,
-        padx: int = 13,
+        padx: int = 11,
         theme: dict[str, str] | None = None,
     ) -> None:
         self._tk = tk_mod
@@ -748,131 +700,127 @@ class _SlidingSegmentedControl:
         self._on_change = on_change
         self._parent_bg = parent_bg
         self._font = font
-        self._height = height
-        self._padx = padx
-        self._hover_idx: int = -1
         self._theme: dict[str, str] = theme or _THEMES["light"]
-
-        from tkinter import font as tkfont
-
-        f = tkfont.Font(font=font)
-        self._rects: list[tuple[float, float, str, str]] = []
-        cur_x = 4.0
-        for key, label in items:
-            w = max(46.0, float(f.measure(label)) + padx * 2)
-            self._rects.append((cur_x, cur_x + w, key, label))
-            cur_x += w + 2.0
-        self._total_w = int(cur_x + 2.0)
-
+        self._hover_idx: int = -1
         self._selected_idx = 0
-        for i, (_, _, k, _) in enumerate(self._rects):
+        for i, (k, _) in enumerate(items):
             if k == initial_key:
                 self._selected_idx = i
                 break
 
-        x1, x2, _, _ = self._rects[self._selected_idx]
-        self._pill_x1 = x1
-        self._pill_x2 = x2
+        self.widget = tk_mod.Frame(parent, bg=parent_bg, bd=0, highlightthickness=0)
+        row = tk_mod.Frame(self.widget, bg=parent_bg, bd=0, highlightthickness=0)
+        row.pack(side="top", fill="x")
+        self._row = row
+
+        self._labels: list[Any] = []
+        for idx, (key, label) in enumerate(items):
+            lbl = tk_mod.Label(
+                row,
+                text=label,
+                font=font,
+                bg=parent_bg,
+                fg=self._theme["ink"] if idx == self._selected_idx else self._theme["muted"],
+                padx=padx,
+                pady=5,
+                cursor="hand2",
+            )
+            lbl.pack(side="left")
+            lbl.bind("<Enter>", lambda _e, i=idx: self._on_enter(i))
+            lbl.bind("<Leave>", lambda _e, i=idx: self._on_leave(i))
+            lbl.bind("<Button-1>", lambda _e, k=key: self._on_click(k))
+            self._labels.append(lbl)
+
+        # Crisp 2px sliding indicator track directly below labels
+        self._track = tk_mod.Canvas(self.widget, height=2, bg=parent_bg, highlightthickness=0, bd=0)
+        self._track.pack(side="top", fill="x")
+        self._bar_x1 = 0.0
+        self._bar_x2 = 0.0
+        self._target_x1 = 0.0
+        self._target_x2 = 0.0
+        self._inited_geom = False
+
+        self.widget.bind("<Configure>", lambda _e: self._sync_targets(animate=False))
+        self._redraw_labels()
+
+    def _sync_targets(self, *, animate: bool = True) -> None:
+        if not self._labels:
+            return
+        lbl = self._labels[self._selected_idx]
+        x1 = float(lbl.winfo_x()) + 6.0
+        w = float(lbl.winfo_width())
+        if w <= 2.0:
+            return
+        x2 = x1 + max(12.0, w - 12.0)
         self._target_x1 = x1
         self._target_x2 = x2
-
-        self.widget = tk_mod.Canvas(
-            parent,
-            width=self._total_w,
-            height=height + 4,
-            bg=parent_bg,
-            highlightthickness=0,
-            bd=0,
-            cursor="hand2",
-        )
-        self._redraw()
-        self.widget.bind("<Motion>", self._on_motion)
-        self.widget.bind("<Leave>", self._on_leave)
-        self.widget.bind("<Button-1>", self._on_click)
+        if not animate or not self._inited_geom:
+            self._bar_x1 = x1
+            self._bar_x2 = x2
+            self._inited_geom = True
+        self._redraw_track()
 
     def select(self, key: str, *, animate: bool = True) -> None:
-        for i, (x1, x2, k, _) in enumerate(self._rects):
+        for i, (k, _) in enumerate(self._items):
             if k == key:
                 self._selected_idx = i
-                self._target_x1 = x1
-                self._target_x2 = x2
-                if not animate:
-                    self._pill_x1 = x1
-                    self._pill_x2 = x2
-                self._redraw()
+                self._redraw_labels()
+                self._sync_targets(animate=animate)
                 return
-
-    def step_animation(self) -> bool:
-        d1 = self._target_x1 - self._pill_x1
-        d2 = self._target_x2 - self._pill_x2
-        if abs(d1) > 0.35 or abs(d2) > 0.35:
-            self._pill_x1 += d1 * 0.28
-            self._pill_x2 += d2 * 0.28
-            self._redraw()
-            return True
-        if self._pill_x1 != self._target_x1 or self._pill_x2 != self._target_x2:
-            self._pill_x1 = self._target_x1
-            self._pill_x2 = self._target_x2
-            self._redraw()
-            return True
-        return False
 
     def set_theme(self, theme: dict[str, str], parent_bg: str) -> None:
         self._theme = theme
         self._parent_bg = parent_bg
         self.widget.configure(bg=parent_bg)
-        self._redraw()
+        self._row.configure(bg=parent_bg)
+        self._track.configure(bg=parent_bg)
+        self._redraw_labels()
+        self._redraw_track()
 
-    def _redraw(self) -> None:
-        c = self.widget
-        c.delete("all")
-        w = self._total_w
-        h = self._height
-        tr = h / 2.0
+    def step_animation(self) -> bool:
+        if not self._inited_geom:
+            self._sync_targets(animate=False)
+            return False
+        d1 = self._target_x1 - self._bar_x1
+        d2 = self._target_x2 - self._bar_x2
+        if abs(d1) > 0.4 or abs(d2) > 0.4:
+            self._bar_x1 += d1 * 0.30
+            self._bar_x2 += d2 * 0.30
+            self._redraw_track()
+            return True
+        if self._bar_x1 != self._target_x1 or self._bar_x2 != self._target_x2:
+            self._bar_x1 = self._target_x1
+            self._bar_x2 = self._target_x2
+            self._redraw_track()
+            return True
+        return False
+
+    def _redraw_labels(self) -> None:
         th = self._theme
+        for i, lbl in enumerate(self._labels):
+            active = i == self._selected_idx
+            hovered = i == self._hover_idx
+            fg = th["ink"] if (active or hovered) else th["muted"]
+            lbl.configure(bg=self._parent_bg, fg=fg)
 
-        # Full-pill recessed Antigravity track
-        _draw_rounded_rect(c, 1, 2, w - 1, h + 2, tr, fill=th["well"], outline=th["border"], width=1)
+    def _redraw_track(self) -> None:
+        c = self._track
+        c.delete("all")
+        if self._bar_x2 > self._bar_x1:
+            c.create_rectangle(self._bar_x1, 0, self._bar_x2, 2, fill=self._theme["ink"], outline="")
 
-        if 0 <= self._hover_idx < len(self._rects) and self._hover_idx != self._selected_idx:
-            hx1, hx2, _, _ = self._rects[self._hover_idx]
-            _draw_rounded_rect(c, hx1, 5, hx2, h - 1, (h - 6) / 2.0, fill=th["well_hover"], outline="")
+    def _on_enter(self, idx: int) -> None:
+        self._hover_idx = idx
+        self._redraw_labels()
 
-        # Floating active pill with subtle shadow
-        pr = (h - 5) / 2.0
-        _draw_rounded_rect(c, self._pill_x1, 6, self._pill_x2, h + 1, pr, fill=th["seg_pill_shadow"], outline="")
-        _draw_rounded_rect(c, self._pill_x1, 4, self._pill_x2, h - 1, pr, fill=th["seg_pill_bg"], outline=th["seg_pill_bg"], width=1)
-
-        cy = (4 + h - 1) / 2.0
-        for i, (x1, x2, _, label) in enumerate(self._rects):
-            cx = (x1 + x2) / 2.0
-            in_pill = self._pill_x1 <= cx <= self._pill_x2
-            fg = th["seg_pill_fg"] if in_pill else (th["ink"] if i == self._hover_idx else th["muted"])
-            c.create_text(cx, cy, text=label, fill=fg, font=self._font)
-
-    def _hit_index(self, x: float) -> int:
-        for i, (x1, x2, _, _) in enumerate(self._rects):
-            if x1 <= x <= x2:
-                return i
-        return -1
-
-    def _on_motion(self, e: Any) -> None:
-        idx = self._hit_index(float(e.x))
-        if idx != self._hover_idx:
-            self._hover_idx = idx
-            self._redraw()
-
-    def _on_leave(self, _e: Any) -> None:
-        if self._hover_idx != -1:
+    def _on_leave(self, idx: int) -> None:
+        if self._hover_idx == idx:
             self._hover_idx = -1
-            self._redraw()
+            self._redraw_labels()
 
-    def _on_click(self, e: Any) -> None:
-        idx = self._hit_index(float(e.x))
-        if idx >= 0:
-            _, _, key, _ = self._rects[idx]
-            self.select(key, animate=True)
-            self._on_change(key)
+    def _on_click(self, key: str) -> None:
+        self.select(key, animate=True)
+        self._on_change(key)
 
 
 class AgyBotDesktopWindow:
@@ -953,6 +901,10 @@ class AgyBotDesktopWindow:
 
         _enable_windows_dpi_awareness()
         self.root = tk.Tk()
+        dpi = _get_windows_dpi(0)
+        with contextlib.suppress(Exception):
+            self.root.tk.call("tk", "scaling", dpi / 72.0)
+        self._font_ui, self._font_mono = _pick_crisp_fonts(self.root)
         self.root.title(f"Antigravity · Agy Chat Bot  (PID {self._pid})")
         self._corner_radius = 18
         self._is_maximized = False
@@ -1287,35 +1239,35 @@ class AgyBotDesktopWindow:
         )
 
     def _draw_logo_emblem(self) -> None:
+        """Draw a razor-sharp straight-edged architectural Antigravity 'A' mark (zero jagged GDI curves)."""
         th = self._theme
         logo_cv = self._logo_cv
         logo_cv.configure(bg=th["bg"])
         logo_cv.delete("all")
-        _draw_rounded_rect(logo_cv, 4, 7, 42, 45, 13, fill=th["shadow_mid"], outline="")
-        _draw_rounded_rect(logo_cv, 3, 5, 41, 43, 13, fill=th["shadow_near"], outline="")
-        _draw_rounded_rect(logo_cv, 2, 2, 40, 40, 13, fill=th["logo_bg"], outline=th["logo_bg"], width=1)
+        logo_cv.create_rectangle(3, 3, 41, 41, fill=th["logo_bg"], outline=th["logo_bg"], width=1)
         logo_cv.create_polygon(
-            21, 9,
-            31, 32,
-            26, 32,
-            21, 22,
-            16, 32,
-            11, 32,
+            22, 10,
+            32, 33,
+            27, 33,
+            22, 22,
+            17, 33,
+            12, 33,
             fill=th["logo_fg"],
             smooth=False,
         )
 
     def _apply_log_tags(self) -> None:
         th = self._theme
-        self._log_text.tag_configure("ts", foreground=th["dim"])
-        self._log_text.tag_configure("lvl_info", foreground=th["muted"], font=("Consolas", 9, "bold"))
-        self._log_text.tag_configure("lvl_warn", foreground=th["warn_fg"], background=th["warn_bg"], font=("Consolas", 9, "bold"))
-        self._log_text.tag_configure("lvl_err", foreground=th["err_fg"], background=th["err_bg"], font=("Consolas", 9, "bold"))
-        self._log_text.tag_configure("logger", foreground=th["muted"])
-        self._log_text.tag_configure("msg_info", foreground=th["ink_2"])
-        self._log_text.tag_configure("msg_emph", foreground=th["ink"], font=("Consolas", 9, "bold"))
-        self._log_text.tag_configure("msg_warn", foreground=th["warn_fg"])
-        self._log_text.tag_configure("msg_err", foreground=th["msg_err_fg"], font=("Consolas", 9, "bold"))
+        mf = self._font_mono
+        self._log_text.tag_configure("ts", foreground=th["dim"], font=(mf, 10))
+        self._log_text.tag_configure("lvl_info", foreground=th["muted"], font=(mf, 10, "bold"))
+        self._log_text.tag_configure("lvl_warn", foreground=th["warn_fg"], background=th["warn_bg"], font=(mf, 10, "bold"))
+        self._log_text.tag_configure("lvl_err", foreground=th["err_fg"], background=th["err_bg"], font=(mf, 10, "bold"))
+        self._log_text.tag_configure("logger", foreground=th["muted"], font=(mf, 10))
+        self._log_text.tag_configure("msg_info", foreground=th["ink_2"], font=(mf, 10))
+        self._log_text.tag_configure("msg_emph", foreground=th["ink"], font=(mf, 10, "bold"))
+        self._log_text.tag_configure("msg_warn", foreground=th["warn_fg"], font=(mf, 10))
+        self._log_text.tag_configure("msg_err", foreground=th["msg_err_fg"], font=(mf, 10, "bold"))
 
     def _make_ag_card(self, parent: Any, *, padx: int = 16, pady: int = 9) -> tuple[Any, Any]:
         """Build a crisp elevated Antigravity card (adapts automatically to Day/Night)."""
@@ -1368,11 +1320,11 @@ class AgyBotDesktopWindow:
             text="Agy Chat Bot",
             bg=th["bg"],
             fg=th["ink"],
-            font=("Microsoft YaHei UI", 14, "bold"),
+            font=(self._font_ui, 15, "bold"),
         )
         self._lbl_brand.pack(side="left")
 
-        # Antigravity minimal pill badge with breathing sonar pulse dot
+        # Antigravity minimal status badge with breathing sonar pulse dot
         pill_wrap = tk.Frame(
             title_row,
             bg=th["well"],
@@ -1390,7 +1342,7 @@ class AgyBotDesktopWindow:
             text="启动中",
             bg=th["well"],
             fg=th["ink"],
-            font=("Microsoft YaHei UI", 8, "bold"),
+            font=(self._font_ui, 9, "bold"),
         )
         self._status_pill.pack(side="left")
 
@@ -1399,11 +1351,11 @@ class AgyBotDesktopWindow:
             text=f"ANTIGRAVITY ENGINE  ·  PID {self._pid}  ·  运行 00:00:00",
             bg=th["bg"],
             fg=th["muted"],
-            font=("Consolas", 9),
+            font=(self._font_mono, 9),
         )
         self._sub_meta.pack(anchor="w", pady=(3, 0))
 
-        # Full-Pill Floating Antigravity Action Buttons
+        # Crisp Native ClearType Header Action Buttons
         right_hdr = tk.Frame(header, bg=th["bg"])
         right_hdr.pack(side="right", fill="y", pady=(2, 0))
         self._w_bg.append(right_hdr)
@@ -1415,9 +1367,9 @@ class AgyBotDesktopWindow:
             command=self.toggle_theme,
             parent_bg=th["bg"],
             variant="ghost",
-            font=("Microsoft YaHei UI", 8, "bold"),
+            font=(self._font_ui, 9, "bold"),
             height=34,
-            padx=13,
+            padx=12,
             shadow=False,
             theme=th,
         )
@@ -1430,7 +1382,7 @@ class AgyBotDesktopWindow:
             command=self._open_webui,
             parent_bg=th["bg"],
             variant="black",
-            font=("Microsoft YaHei UI", 9, "bold"),
+            font=(self._font_ui, 10, "bold"),
             height=34,
             padx=18,
             shadow=True,
@@ -1445,6 +1397,7 @@ class AgyBotDesktopWindow:
             command=self._copy_webui_url,
             parent_bg=th["bg"],
             variant="white",
+            font=(self._font_ui, 9),
             height=34,
             padx=14,
             shadow=True,
@@ -1460,6 +1413,7 @@ class AgyBotDesktopWindow:
             command=self._open_log_dir,
             parent_bg=th["bg"],
             variant="white",
+            font=(self._font_ui, 9),
             height=34,
             padx=14,
             shadow=True,
@@ -1474,6 +1428,7 @@ class AgyBotDesktopWindow:
             command=self._handle_close_request,
             parent_bg=th["bg"],
             variant="white",
+            font=(self._font_ui, 9),
             height=34,
             padx=14,
             shadow=True,
@@ -1497,9 +1452,9 @@ class AgyBotDesktopWindow:
         strip.pack(fill="x")
         self._w_bg_soft.append(strip)
 
-        url_wrap, url_box = self._make_ag_card(strip, padx=14, pady=8)
+        url_wrap, url_box = self._make_ag_card(strip, padx=14, pady=9)
         url_wrap.pack(side="left", padx=(0, 12))
-        lbl_url_k = tk.Label(url_box, text="WEBUI", bg=th["surface"], fg=th["dim"], font=("Consolas", 8, "bold"))
+        lbl_url_k = tk.Label(url_box, text="WEBUI", bg=th["surface"], fg=th["dim"], font=(self._font_mono, 9, "bold"))
         lbl_url_k.pack(side="left", padx=(0, 8))
         self._w_lbl_dim_surface.append(lbl_url_k)
         self._lbl_url = tk.Label(
@@ -1507,7 +1462,7 @@ class AgyBotDesktopWindow:
             text=self._webui_url,
             bg=th["surface"],
             fg=th["ink"],
-            font=("Consolas", 9, "underline"),
+            font=(self._font_mono, 10, "underline"),
             cursor="hand2",
         )
         self._lbl_url.pack(side="left")
@@ -1515,17 +1470,17 @@ class AgyBotDesktopWindow:
         self._lbl_url.bind("<Enter>", lambda _e: self._lbl_url.configure(fg=self._theme["muted"]))
         self._lbl_url.bind("<Leave>", lambda _e: self._lbl_url.configure(fg=self._theme["ink"]))
 
-        model_wrap, model_box = self._make_ag_card(strip, padx=14, pady=8)
+        model_wrap, model_box = self._make_ag_card(strip, padx=14, pady=9)
         model_wrap.pack(side="left", padx=(0, 12))
-        lbl_model_k = tk.Label(model_box, text="MODEL", bg=th["surface"], fg=th["dim"], font=("Consolas", 8, "bold"))
+        lbl_model_k = tk.Label(model_box, text="MODEL", bg=th["surface"], fg=th["dim"], font=(self._font_mono, 9, "bold"))
         lbl_model_k.pack(side="left", padx=(0, 8))
         self._w_lbl_dim_surface.append(lbl_model_k)
-        self._lbl_model = tk.Label(model_box, text="-", bg=th["surface"], fg=th["ink_2"], font=("Consolas", 9))
+        self._lbl_model = tk.Label(model_box, text="-", bg=th["surface"], fg=th["ink_2"], font=(self._font_mono, 10))
         self._lbl_model.pack(side="left")
 
-        plat_wrap, plat_box = self._make_ag_card(strip, padx=14, pady=8)
+        plat_wrap, plat_box = self._make_ag_card(strip, padx=14, pady=9)
         plat_wrap.pack(side="left", fill="x", expand=True)
-        lbl_plat_k = tk.Label(plat_box, text="CLIENTS", bg=th["surface"], fg=th["dim"], font=("Consolas", 8, "bold"))
+        lbl_plat_k = tk.Label(plat_box, text="CLIENTS", bg=th["surface"], fg=th["dim"], font=(self._font_mono, 9, "bold"))
         lbl_plat_k.pack(side="left", padx=(0, 8))
         self._w_lbl_dim_surface.append(lbl_plat_k)
         self._lbl_platforms = tk.Label(
@@ -1533,7 +1488,7 @@ class AgyBotDesktopWindow:
             text="等待连接...",
             bg=th["surface"],
             fg=th["ink"],
-            font=("Microsoft YaHei UI", 9, "bold"),
+            font=(self._font_ui, 10, "bold"),
             anchor="w",
         )
         self._lbl_platforms.pack(side="left", fill="x", expand=True)
@@ -1543,12 +1498,12 @@ class AgyBotDesktopWindow:
             text="",
             bg=th["surface"],
             fg=th["muted"],
-            font=("Microsoft YaHei UI", 8),
+            font=(self._font_ui, 9),
         )
         self._lbl_ext.pack(side="right", padx=(10, 0))
 
-        # ===== 3. Full-Pill Sliding Filter Toolbar =====
-        toolbar = tk.Frame(shell, bg=th["bg"], padx=22, pady=9)
+        # ===== 3. Crisp Underline Sliding Filter Toolbar =====
+        toolbar = tk.Frame(shell, bg=th["bg"], padx=22, pady=8)
         toolbar.pack(fill="x")
         self._w_bg.append(toolbar)
         sep2 = tk.Frame(shell, bg=th["border"], height=1)
@@ -1562,12 +1517,12 @@ class AgyBotDesktopWindow:
             initial_key="ALL",
             on_change=self._set_level_filter,
             parent_bg=th["bg"],
-            font=("Consolas", 8, "bold"),
+            font=(self._font_mono, 9, "bold"),
             height=30,
-            padx=12,
+            padx=10,
             theme=th,
         )
-        self._seg_level.widget.pack(side="left", padx=(0, 10))
+        self._seg_level.widget.pack(side="left", padx=(0, 14))
 
         self._seg_tag = _SlidingSegmentedControl(
             toolbar,
@@ -1576,9 +1531,9 @@ class AgyBotDesktopWindow:
             initial_key="all",
             on_change=self._set_tag_filter,
             parent_bg=th["bg"],
-            font=("Microsoft YaHei UI", 8),
+            font=(self._font_ui, 9),
             height=30,
-            padx=11,
+            padx=10,
             theme=th,
         )
         self._seg_tag.widget.pack(side="left")
@@ -1594,7 +1549,7 @@ class AgyBotDesktopWindow:
             bg=th["well"],
             highlightbackground=th["border"],
             highlightthickness=1,
-            padx=12,
+            padx=10,
             pady=4,
         )
         search_wrap.pack(side="left", padx=(0, 8))
@@ -1608,7 +1563,7 @@ class AgyBotDesktopWindow:
             insertbackground=th["ink"],
             relief="flat",
             bd=0,
-            font=("Microsoft YaHei UI", 8),
+            font=(self._font_ui, 9),
             width=18,
         )
         self._search_entry.pack(side="left", ipady=2)
@@ -1623,10 +1578,10 @@ class AgyBotDesktopWindow:
             command=self._toggle_autoscroll,
             parent_bg=th["bg"],
             variant="white",
-            font=("Microsoft YaHei UI", 8),
+            font=(self._font_ui, 9),
             height=30,
-            padx=12,
-            shadow=True,
+            padx=11,
+            shadow=False,
             theme=th,
         )
         self._btn_autoscroll.widget.pack(side="left", padx=(0, 6))
@@ -1638,10 +1593,10 @@ class AgyBotDesktopWindow:
             command=self._toggle_pause,
             parent_bg=th["bg"],
             variant="white",
-            font=("Microsoft YaHei UI", 8),
+            font=(self._font_ui, 9),
             height=30,
-            padx=12,
-            shadow=True,
+            padx=11,
+            shadow=False,
             theme=th,
         )
         self._btn_pause.widget.pack(side="left", padx=(0, 6))
@@ -1653,9 +1608,9 @@ class AgyBotDesktopWindow:
             command=self._clear_log_view,
             parent_bg=th["bg"],
             variant="ghost",
-            font=("Microsoft YaHei UI", 8),
+            font=(self._font_ui, 9),
             height=30,
-            padx=12,
+            padx=10,
             shadow=False,
             theme=th,
         )
@@ -1677,7 +1632,7 @@ class AgyBotDesktopWindow:
             text=f"LOG  {log_hint}",
             bg=th["bg"],
             fg=th["dim"],
-            font=("Consolas", 8),
+            font=(self._font_mono, 9),
         )
         self._lbl_footer_left.pack(side="left")
         self._w_lbl_dim_bg.append(self._lbl_footer_left)
@@ -1687,7 +1642,7 @@ class AgyBotDesktopWindow:
             text="支持系统边缘半屏吸附  ·  最小化可后台常驻  ·  关闭将安全停止服务",
             bg=th["bg"],
             fg=th["dim"],
-            font=("Microsoft YaHei UI", 8),
+            font=(self._font_ui, 9),
         )
         self._lbl_footer_right.pack(side="right")
         self._w_lbl_dim_bg.append(self._lbl_footer_right)
@@ -1710,11 +1665,11 @@ class AgyBotDesktopWindow:
             relief="flat",
             bd=0,
             wrap="word",
-            font=("Consolas", 9),
+            font=(self._font_mono, 10),
             padx=18,
             pady=14,
-            spacing1=3,
-            spacing3=3,
+            spacing1=4,
+            spacing3=4,
             state="disabled",
             undo=False,
         )

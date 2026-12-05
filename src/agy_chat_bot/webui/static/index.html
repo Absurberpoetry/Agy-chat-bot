@@ -64,7 +64,7 @@
   }
 
   [data-theme="light"] {
-    --bg: #F5F6FA;
+    --bg: #FFFFFF;
     --glass-1: rgba(255, 255, 255, 0.72);
     --glass-1-border: rgba(224, 227, 236, 0.92);
     --glass-2: rgba(255, 255, 255, 0.86);
@@ -2642,7 +2642,7 @@
     padding: 6px 11px;
   }
 
-  /* 2. Global Settings (#view-settings): open editorial sheet, zero outer/inner box-in-box */
+  /* 2. Global Settings (#view-settings): crisp outer sheet border preserved, zero small inner rounded boxes */
   .settings-bar {
     background: var(--bg);
     backdrop-filter: none;
@@ -2654,16 +2654,21 @@
     padding: 8px 4px 10px;
   }
   .cfg-sheet {
-    background: transparent;
+    background: var(--glass-1);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    border: none;
-    border-radius: 0;
-    overflow: visible;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+    padding: 4px 16px 8px;
+  }
+  [data-theme="light"] .cfg-sheet {
+    background: rgba(255, 255, 255, 0.90);
+    border-color: #E5E7EF;
   }
   .cfg-pane-hd {
-    padding: 16px 4px 10px;
-    border-bottom: none;
+    padding: 14px 4px 10px;
+    border-bottom: 1px solid var(--border);
   }
   .cfg-pane-hd h3 {
     font-size: 16px;
@@ -2676,6 +2681,18 @@
   }
   .cfg-list {
     padding: 0;
+  }
+  .rel-badge {
+    border: none !important;
+    background: transparent !important;
+    border-radius: 0 !important;
+    padding: 0 4px !important;
+    color: var(--text-3) !important;
+    font-weight: 500;
+  }
+  .rel-badge:hover {
+    color: var(--text-strong) !important;
+    background: transparent !important;
   }
   .cfg-row {
     padding: 14px 4px;
@@ -2894,19 +2911,31 @@
     border: 1px solid var(--border);
   }
 
-  /* 3. Personas / Plugins / Skill & MCP (.studio-grid): borderless open canvas, left-accent selection */
-  .studio-left {
-    background: transparent;
+  /* 3. Personas / Plugins / Skill & MCP (.studio-grid): clean outer panel borders, borderless inner items */
+  .studio-grid {
+    padding: 10px 14px 14px;
+    gap: 14px;
+  }
+  .studio-left,
+  .studio-right {
+    background: var(--glass-1);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    border-right: 1px solid var(--border);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  [data-theme="light"] .studio-left,
+  [data-theme="light"] .studio-right {
+    background: rgba(255, 255, 255, 0.90);
+    border-color: #E5E7EF;
   }
   .studio-hd {
     background: transparent;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    border-bottom: none;
-    padding: 12px 20px 8px;
+    border-bottom: 1px solid var(--border);
+    padding: 11px 18px 10px;
   }
   .p-list { padding: 6px 12px; gap: 4px; }
   .p-item {
@@ -2937,15 +2966,19 @@
     border-left-color: var(--text-strong) !important;
   }
 
-  /* 4. Memory & RAG (#view-memory): borderless editorial lists, zero frosted cards */
+  /* 4. Memory & RAG (#view-memory): crisp outer column borders preserved, borderless inner rows */
   #view-memory .cfg-card {
-    background: transparent;
-    border: none;
-    border-radius: 0;
+    background: var(--glass-1);
+    border: 1px solid var(--border);
+    border-radius: 12px;
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
     box-shadow: none;
-    padding: 8px 4px !important;
+    padding: 14px 18px !important;
+  }
+  [data-theme="light"] #view-memory .cfg-card {
+    background: rgba(255, 255, 255, 0.90);
+    border-color: #E5E7EF;
   }
   #view-memory .mem-action-bar {
     background: transparent;
@@ -2979,13 +3012,24 @@
     padding: 8px 0 8px 14px;
   }
 
-  /* 5. Agy CLI (#view-cli): open borderless chrome around crisp dark terminal */
+  /* 5. Agy CLI (#view-cli): clean outer panel borders preserved, borderless inner toolbar/shortcuts */
+  .cli-grid {
+    padding: 10px 14px 14px;
+    gap: 14px;
+  }
   .cli-left,
   .cli-right {
-    background: transparent;
+    background: var(--glass-1);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
-    border-right: none;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  [data-theme="light"] .cli-left,
+  [data-theme="light"] .cli-right {
+    background: rgba(255, 255, 255, 0.90);
+    border-color: #E5E7EF;
   }
   .cli-hd {
     background: transparent;
@@ -5593,7 +5637,7 @@ const MatrixBG = (() => {
         y: Math.random() * (H + 60) - 30,
         ox: 0, oy: 0,                       // cursor-driven displacement offset
         ovx: 0, ovy: 0,                     // cursor-driven offset velocity
-        size: (2.2 + Math.random() * 2.9) * (0.76 + depth * 0.34), // micro wireframe polyhedra
+        size: (3.6 + Math.random() * 3.8) * (0.78 + depth * 0.32), // slightly larger delicate wireframe polyhedra
         riseSpeed: (8 + Math.random() * 14) * (0.65 + depth * 0.55), // slow anti-gravity rise
         swayAmp: 5 + Math.random() * 12,
         swayFreq: 0.35 + Math.random() * 0.55,
@@ -5991,8 +6035,8 @@ const MatrixBG = (() => {
         proj[vi] = [drawX + x3 * rScale * persp, drawY + y3 * rScale * persp, z2];
       }
 
-      // Draw hollow light-gray wireframe edges (depth-shaded front vs back)
-      const baseAlpha = (0.20 + p.depth * 0.18 + p.excite * 0.30) * edgeFade;
+      // Draw hollow light-gray wireframe edges (lighter skeleton on pure white, depth-shaded front vs back)
+      const baseAlpha = (0.12 + p.depth * 0.13 + p.excite * 0.28) * edgeFade;
       const edges = p.tpl.e;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
@@ -6000,12 +6044,12 @@ const MatrixBG = (() => {
         const a = proj[edges[ei][0]];
         const b = proj[edges[ei][1]];
         const zAvg = (a[2] + b[2]) * 0.5;
-        const depthFactor = 0.58 + (zAvg + 1) * 0.24; // back edges softer, front edges crisper
-        const alpha = Math.min(0.76, baseAlpha * depthFactor);
-        // Cool light-gray skeleton -> sharpens to refined slate-gray on cursor wake
-        const shade = Math.round(142 - p.excite * 62);
-        ctx.strokeStyle = `rgba(${shade}, ${shade + 5}, ${shade + 16}, ${alpha.toFixed(3)})`;
-        ctx.lineWidth = (0.62 + p.depth * 0.20 + p.excite * 0.26) * (zAvg > 0 ? 1.05 : 0.85);
+        const depthFactor = 0.56 + (zAvg + 1) * 0.25; // back edges softer, front edges crisper
+        const alpha = Math.min(0.62, baseAlpha * depthFactor);
+        // Whisper-light silver-gray skeleton -> sharpens cleanly on cursor wake
+        const shade = Math.round(182 - p.excite * 64);
+        ctx.strokeStyle = `rgba(${shade}, ${shade + 4}, ${shade + 12}, ${alpha.toFixed(3)})`;
+        ctx.lineWidth = (0.65 + p.depth * 0.22 + p.excite * 0.26) * (zAvg > 0 ? 1.05 : 0.85);
         ctx.beginPath();
         ctx.moveTo(a[0], a[1]);
         ctx.lineTo(b[0], b[1]);
