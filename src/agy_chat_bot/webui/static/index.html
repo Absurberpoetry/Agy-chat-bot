@@ -2653,90 +2653,75 @@
     box-shadow: none;
     padding: 8px 4px 10px;
   }
-  /* Flowing Color-Wheel Frosted Glass (GPU-composited spectrum rotation, zero border color) */
-  @keyframes agColorWheelFlow {
-    0% { transform: translate(-50%, -50%) rotate(0deg); }
-    100% { transform: translate(-50%, -50%) rotate(360deg); }
+  /* Day-mode ONLY: Organic Flowing Color-Wheel Frosted Glass
+     - Color area breathes (scale), gradient direction & position drift (translate + rotate)
+     - Spectrum cycles smoothly along the color wheel (hue-rotate 0 -> 360deg)
+     - Wide pure-white frosted transitions between color clouds (no muddy direct mixing)
+     - Zero border color (border: none)
+     Night-mode retains the original clean monochrome frosted glass panels untouched. */
+  @keyframes agCloudFlowA {
+    0%   { transform: translate3d(-6%, -4%, 0) rotate(0deg)   scale(0.92, 1.08); filter: hue-rotate(0deg)   blur(38px); }
+    25%  { transform: translate3d(8%,  6%,  0) rotate(16deg)  scale(1.16, 0.90); filter: hue-rotate(90deg)  blur(40px); }
+    50%  { transform: translate3d(4%,  10%, 0) rotate(-12deg) scale(0.96, 1.18); filter: hue-rotate(180deg) blur(36px); }
+    75%  { transform: translate3d(-8%, 3%,  0) rotate(14deg)  scale(1.14, 0.94); filter: hue-rotate(270deg) blur(42px); }
+    100% { transform: translate3d(-6%, -4%, 0) rotate(0deg)   scale(0.92, 1.08); filter: hue-rotate(360deg) blur(38px); }
   }
+  @keyframes agCloudFlowB {
+    0%   { transform: translate3d(7%,  6%,  0) rotate(0deg)   scale(1.12, 0.90); filter: hue-rotate(0deg)   blur(42px); }
+    33%  { transform: translate3d(-9%, -5%, 0) rotate(-18deg) scale(0.90, 1.16); filter: hue-rotate(120deg) blur(38px); }
+    66%  { transform: translate3d(5%,  -8%, 0) rotate(15deg)  scale(1.18, 0.96); filter: hue-rotate(240deg) blur(44px); }
+    100% { transform: translate3d(7%,  6%,  0) rotate(0deg)   scale(1.12, 0.90); filter: hue-rotate(360deg) blur(42px); }
+  }
+
+  /* Restore original dark-mode monochrome frosted glass panels */
   .cfg-sheet,
   .studio-left,
   .studio-right,
   #view-memory .cfg-card,
   .cli-left,
   .cli-right {
-    position: relative;
-    isolation: isolate;
+    background: var(--glass-1);
+    backdrop-filter: blur(18px) saturate(130%);
+    -webkit-backdrop-filter: blur(18px) saturate(130%);
+    border: 1px solid var(--glass-1-border);
+    border-radius: var(--radius);
+    box-shadow: none;
     overflow: hidden;
-    background: rgba(18, 20, 28, 0.72);
-    backdrop-filter: blur(24px) saturate(150%);
-    -webkit-backdrop-filter: blur(24px) saturate(150%);
-    border: none !important;
-    border-radius: 16px;
-    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
   }
-  .cfg-sheet { padding: 6px 20px 10px; }
-  #view-memory .cfg-card { padding: 16px 20px !important; }
-  .cfg-sheet > *,
-  .studio-left > *,
-  .studio-right > *,
-  #view-memory .cfg-card > *,
-  .cli-left > *,
-  .cli-right > *,
-  .model-inspector > *,
-  .side-inspector > *,
-  .rel-inspector > * {
-    position: relative;
-    z-index: 1;
-  }
-  /* Rotating full-spectrum color wheel (Red -> Orange -> Yellow -> Green -> Cyan -> Blue -> Violet -> Rose -> Red) */
-  .cfg-sheet::before,
-  .studio-left::before,
-  .studio-right::before,
-  #view-memory .cfg-card::before,
-  .cli-left::before,
-  .cli-right::before,
-  .model-inspector::before,
-  .side-inspector::before,
-  .rel-inspector::before {
-    content: "";
-    position: absolute;
-    left: 50%;
-    top: 50%;
-    width: 175%;
-    height: 175%;
-    min-width: 900px;
-    min-height: 900px;
-    z-index: 0;
-    pointer-events: none;
-    background: conic-gradient(
-      from 0deg,
-      rgba(255, 118, 118, 0.14) 0deg,
-      rgba(255, 178, 96, 0.13) 50deg,
-      rgba(250, 224, 112, 0.12) 100deg,
-      rgba(116, 232, 160, 0.13) 155deg,
-      rgba(96, 210, 255, 0.14) 210deg,
-      rgba(148, 148, 255, 0.14) 265deg,
-      rgba(232, 134, 218, 0.13) 315deg,
-      rgba(255, 118, 118, 0.14) 360deg
-    );
-    filter: blur(48px);
-    will-change: transform;
-    animation: agColorWheelFlow 18s linear infinite;
-  }
+  .cfg-sheet { padding: 4px 18px 8px; }
+  #view-memory .cfg-card { padding: 14px 18px !important; }
+
+  /* Day-mode ONLY: flowing pastel clouds over pure-white frosted glass, colorless border */
   [data-theme="light"] .cfg-sheet,
   [data-theme="light"] .studio-left,
   [data-theme="light"] .studio-right,
   [data-theme="light"] #view-memory .cfg-card,
   [data-theme="light"] .cli-left,
   [data-theme="light"] .cli-right {
-    background: rgba(255, 255, 255, 0.72);
-    backdrop-filter: blur(26px) saturate(155%);
-    -webkit-backdrop-filter: blur(26px) saturate(155%);
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    background: rgba(255, 255, 255, 0.80);
+    backdrop-filter: blur(26px) saturate(145%);
+    -webkit-backdrop-filter: blur(26px) saturate(145%);
     border: none !important;
+    border-radius: 16px;
     box-shadow:
-      0 14px 44px rgba(15, 23, 42, 0.058),
-      0 2px 12px rgba(15, 23, 42, 0.028),
-      inset 0 1px 0 rgba(255, 255, 255, 0.94);
+      0 14px 44px rgba(15, 23, 42, 0.055),
+      0 2px 12px rgba(15, 23, 42, 0.025),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  }
+  [data-theme="light"] .cfg-sheet > *,
+  [data-theme="light"] .studio-left > *,
+  [data-theme="light"] .studio-right > *,
+  [data-theme="light"] #view-memory .cfg-card > *,
+  [data-theme="light"] .cli-left > *,
+  [data-theme="light"] .cli-right > *,
+  [data-theme="light"] .model-inspector > *,
+  [data-theme="light"] .side-inspector > *,
+  [data-theme="light"] .rel-inspector > * {
+    position: relative;
+    z-index: 1;
   }
   [data-theme="light"] .cfg-sheet::before,
   [data-theme="light"] .studio-left::before,
@@ -2747,28 +2732,58 @@
   [data-theme="light"] .model-inspector::before,
   [data-theme="light"] .side-inspector::before,
   [data-theme="light"] .rel-inspector::before {
-    background: conic-gradient(
-      from 0deg,
-      rgba(255, 138, 132, 0.22) 0deg,
-      rgba(255, 196, 118, 0.21) 50deg,
-      rgba(252, 232, 128, 0.19) 100deg,
-      rgba(130, 238, 174, 0.20) 155deg,
-      rgba(116, 214, 255, 0.22) 210deg,
-      rgba(166, 162, 255, 0.21) 265deg,
-      rgba(244, 148, 214, 0.20) 315deg,
-      rgba(255, 138, 132, 0.22) 360deg
-    );
+    content: "";
+    position: absolute;
+    inset: -12%;
+    z-index: 0;
+    pointer-events: none;
+    /* Two opposite-corner pastel clouds separated by generous pure-white space */
+    background:
+      radial-gradient(ellipse 38% 32% at 14% 24%, rgba(255, 134, 128, 0.26) 0%, rgba(255, 255, 255, 0) 64%),
+      radial-gradient(ellipse 36% 30% at 86% 78%, rgba(108, 212, 255, 0.26) 0%, rgba(255, 255, 255, 0) 64%);
+    will-change: transform, filter;
+    animation: agCloudFlowA 22s ease-in-out infinite;
+  }
+  [data-theme="light"] .cfg-sheet::after,
+  [data-theme="light"] .studio-left::after,
+  [data-theme="light"] .studio-right::after,
+  [data-theme="light"] #view-memory .cfg-card::after,
+  [data-theme="light"] .cli-left::after,
+  [data-theme="light"] .cli-right::after,
+  [data-theme="light"] .model-inspector::after,
+  [data-theme="light"] .side-inspector::after,
+  [data-theme="light"] .rel-inspector::after {
+    content: "";
+    position: absolute;
+    inset: -12%;
+    z-index: 0;
+    pointer-events: none;
+    /* Secondary breathing cloud with pure-white separation */
+    background:
+      radial-gradient(ellipse 34% 28% at 82% 18%, rgba(126, 236, 170, 0.22) 0%, rgba(255, 255, 255, 0) 62%),
+      radial-gradient(ellipse 32% 28% at 18% 84%, rgba(253, 218, 122, 0.22) 0%, rgba(255, 255, 255, 0) 62%);
+    will-change: transform, filter;
+    animation: agCloudFlowB 28s ease-in-out infinite;
   }
   @media (prefers-reduced-motion: reduce) {
-    .cfg-sheet::before,
-    .studio-left::before,
-    .studio-right::before,
-    #view-memory .cfg-card::before,
-    .cli-left::before,
-    .cli-right::before,
-    .model-inspector::before,
-    .side-inspector::before,
-    .rel-inspector::before {
+    [data-theme="light"] .cfg-sheet::before,
+    [data-theme="light"] .cfg-sheet::after,
+    [data-theme="light"] .studio-left::before,
+    [data-theme="light"] .studio-left::after,
+    [data-theme="light"] .studio-right::before,
+    [data-theme="light"] .studio-right::after,
+    [data-theme="light"] #view-memory .cfg-card::before,
+    [data-theme="light"] #view-memory .cfg-card::after,
+    [data-theme="light"] .cli-left::before,
+    [data-theme="light"] .cli-left::after,
+    [data-theme="light"] .cli-right::before,
+    [data-theme="light"] .cli-right::after,
+    [data-theme="light"] .model-inspector::before,
+    [data-theme="light"] .model-inspector::after,
+    [data-theme="light"] .side-inspector::before,
+    [data-theme="light"] .side-inspector::after,
+    [data-theme="light"] .rel-inspector::before,
+    [data-theme="light"] .rel-inspector::after {
       animation: none;
     }
   }
@@ -2973,27 +2988,21 @@
     font-weight: 700;
   }
 
-  /* Floating Inspectors (Model / Side / Related): flowing color-wheel frosted glass, colorless border */
-  .model-inspector,
-  .side-inspector,
-  .rel-inspector {
+  /* Floating Inspectors: Night mode keeps original glass border; Day mode uses flowing pastel frost */
+  [data-theme="light"] .model-inspector,
+  [data-theme="light"] .side-inspector,
+  [data-theme="light"] .rel-inspector {
+    background: rgba(255, 255, 255, 0.82);
+    backdrop-filter: blur(26px) saturate(145%);
+    -webkit-backdrop-filter: blur(26px) saturate(145%);
     border: none !important;
     border-radius: 16px;
     overflow: hidden;
     isolation: isolate;
-  }
-  [data-theme="light"] .model-inspector,
-  [data-theme="light"] .side-inspector,
-  [data-theme="light"] .rel-inspector {
-    background: rgba(255, 255, 255, 0.78);
-    backdrop-filter: blur(26px) saturate(155%);
-    -webkit-backdrop-filter: blur(26px) saturate(155%);
-    border: none !important;
-    border-radius: 16px;
     box-shadow:
-      0 16px 46px rgba(15, 23, 42, 0.075),
-      0 2px 12px rgba(15, 23, 42, 0.03),
-      inset 0 1px 0 rgba(255, 255, 255, 0.94);
+      0 16px 46px rgba(15, 23, 42, 0.072),
+      0 2px 12px rgba(15, 23, 42, 0.028),
+      inset 0 1px 0 rgba(255, 255, 255, 0.95);
   }
   .rel-info-card,
   .rel-usage-card,
