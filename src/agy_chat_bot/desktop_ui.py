@@ -300,19 +300,39 @@ def _get_windows_dpi(hwnd: int = 0) -> int:
     return 96
 
 
+def _register_bundled_fonts() -> bool:
+    """Register bundled Google Sans TrueType fonts privately for this Windows process."""
+    if os.name != "nt":
+        return False
+    font_dir = Path(__file__).resolve().parent / "assets" / "fonts"
+    if not font_dir.is_dir():
+        return False
+    loaded = False
+    FR_PRIVATE = 0x10
+    try:
+        gdi32 = ctypes.windll.gdi32
+        for ttf in sorted(font_dir.glob("*.ttf")):
+            if gdi32.AddFontResourceExW(str(ttf), FR_PRIVATE, 0) > 0:
+                loaded = True
+    except Exception:
+        pass
+    return loaded
+
+
 def _pick_crisp_fonts(root: Any) -> tuple[str, str]:
-    """Select the sharpest available UI sans-serif and monospace fonts on the host OS."""
+    """Select Google Sans (when bundled/installed) or sharpest available OS font."""
     ui_font = "Microsoft YaHei UI"
-    mono_font = "Consolas"
+    mono_font = "Google Sans"
     try:
         from tkinter import font as tkfont
 
         fams = set(tkfont.families(root))
-        for cand in ("Google Sans", "Google Sans Text", "Google Sans Display", "Product Sans", "Microsoft YaHei UI", "Segoe UI", "PingFang SC", "Noto Sans CJK SC"):
+        for cand in ("Google Sans", "Google Sans Text", "Product Sans", "Microsoft YaHei UI", "Segoe UI", "PingFang SC"):
             if cand in fams:
                 ui_font = cand
                 break
-        for cand in ("Google Sans Code", "Google Sans Mono", "Cascadia Mono", "JetBrains Mono", "Cascadia Code", "Consolas", "Courier New"):
+        # Prefer Google Sans for clean software typography (avoid pixelated console bitmap fonts)
+        for cand in ("Google Sans", "Google Sans Code", "Cascadia Mono", "JetBrains Mono", "Segoe UI", "Consolas"):
             if cand in fams:
                 mono_font = cand
                 break
@@ -874,9 +894,12 @@ class AgyBotDesktopWindow:
         # Theme state (default Day "light", persisted to desktop_ui_theme.json)
         self._theme_file = self._work_dir / "desktop_ui_theme.json"
         self._theme_mode = self._load_theme_pref()
-        self._theme: dict[str, str] = _THEMES[self._theme_mode]
+        self._theme: dict[str, str] = dict(_THEMES[self._theme_mode])
+        self._theme_from: dict[str, str] | None = None
+        self._theme_to: dict[str, str] | None = None
+        self._theme_anim_t: float = 1.0
 
-        # Track themed widget groups for instant live Day/Night switching
+        # Track themed widget groups for instant & smoothly-animated Day/Night switching
         self._w_bg: list[Any] = []
         self._w_bg_soft: list[Any] = []
         self._w_surface: list[Any] = []
@@ -885,7 +908,7 @@ class AgyBotDesktopWindow:
         self._w_lbl_dim_surface: list[Any] = []
         self._w_lbl_dim_bg: list[Any] = []
 
-        # Antigravity 3D hollow wireframe polyhedra simulation state (top kinetic field)
+        # Smooth horizon beam animation state
         self._anim_phase = 0.0
         self._flow_boost = 0.0
         self._mouse_x = -999.0
@@ -894,18 +917,18 @@ class AgyBotDesktopWindow:
         self._mouse_vy = 0.0
         self._last_anim_ts = time.perf_counter()
         self._particles: list[dict[str, Any]] = []
-        self._init_particles()
 
         self._anim_buttons: list[_AntigravityPillButton] = []
         self._anim_segments: list[_SlidingSegmentedControl] = []
 
         _enable_windows_dpi_awareness()
+        _register_bundled_fonts()
         self.root = tk.Tk()
         dpi = _get_windows_dpi(0)
         with contextlib.suppress(Exception):
             self.root.tk.call("tk", "scaling", dpi / 72.0)
         self._font_ui, self._font_mono = _pick_crisp_fonts(self.root)
-        self.root.title(f"Antigravity · Agy Chat Bot  (PID {self._pid})")
+        self.root.title("Antigravity · Agy Chat Bot")
         self._corner_radius = 18
         self._is_maximized = False
         self._restore_geom = ""
@@ -971,18 +994,37 @@ class AgyBotDesktopWindow:
             self._theme_file.parent.mkdir(parents=True, exist_ok=True)
             self._theme_file.write_text(json.dumps({"theme": mode}, indent=2), encoding="utf-8")
 
-    def toggle_theme(self) -> None:
+    def toggle_theme(self, *, animate: bool = False) -> None:
         next_mode = "dark" if self._theme_mode == "light" else "light"
-        self.apply_theme(next_mode)
+        self.apply_theme(next_mode, animate=animate)
 
-    def apply_theme(self, mode: str) -> None:
+    def apply_theme(self, mode: str, *, animate: bool = False) -> None:
         if mode not in _THEMES:
             return
+        prev_palette = dict(self._theme)
         self._theme_mode = mode
-        self._theme = _THEMES[mode]
+        target_palette = dict(_THEMES[mode])
         self._save_theme_pref(mode)
-        th = self._theme
+        self._btn_theme.set_text("日间 ☀" if mode == "dark" else "夜间 ☾")
 
+        hwnd = self._native_hwnd or self._resolve_native_hwnd()
+        if hwnd:
+            self._native_hwnd = hwnd
+            apply_windows_titlebar_theme(hwnd, dark=(mode == "dark"))
+
+        if animate:
+            self._theme_from = prev_palette
+            self._theme_to = target_palette
+            self._theme_anim_t = 0.0
+            return
+
+        self._theme_from = None
+        self._theme_to = None
+        self._theme_anim_t = 1.0
+        self._theme = target_palette
+        self._apply_palette(target_palette)
+
+    def _apply_palette(self, th: dict[str, str]) -> None:
         self.root.configure(bg=th["bg_soft"])
         self._setup_styles()
 
@@ -1014,19 +1056,17 @@ class AgyBotDesktopWindow:
         self._draw_logo_emblem()
         self._lbl_brand.configure(bg=th["bg"], fg=th["ink"])
         self._pill_wrap.configure(bg=th["well"], highlightbackground=th["border"])
-        self._pulse_cv.configure(bg=th["well"])
+        self._pulse_dot.configure(bg=th["well"])
         self._status_pill.configure(bg=th["well"], fg=th["ink"] if self._runtime_state in ("running", "error") else th["muted"])
         self._sub_meta.configure(bg=th["bg"], fg=th["muted"])
 
-        self._btn_theme.set_text("日间 ☀" if mode == "dark" else "夜间 ☾")
         for btn in self._anim_buttons:
             btn.set_theme(th, th["bg"])
         for seg in self._anim_segments:
             seg.set_theme(th, th["bg"])
 
-        self._field_cv.configure(bg=th["bg"])
-        self._lbl_url.configure(bg=th["surface"], fg=th["ink"])
-        self._lbl_model.configure(bg=th["surface"], fg=th["ink_2"])
+        self._field_cv.configure(bg=th["border"])
+        self._lbl_url.configure(bg=th["bg"], fg=th["muted"])
         self._lbl_platforms.configure(bg=th["surface"], fg=th["ink"])
         self._lbl_ext.configure(bg=th["surface"], fg=th["muted"])
 
@@ -1052,12 +1092,6 @@ class AgyBotDesktopWindow:
             activebackground=th["ink"],
             activeforeground=th["bg"],
         )
-
-        hwnd = self._native_hwnd or self._resolve_native_hwnd()
-        if hwnd:
-            self._native_hwnd = hwnd
-            apply_windows_titlebar_theme(hwnd, dark=(mode == "dark"))
-
         self._draw_antigravity_field(0.0)
 
     def _resolve_native_hwnd(self) -> int:
@@ -1239,22 +1273,10 @@ class AgyBotDesktopWindow:
         )
 
     def _draw_logo_emblem(self) -> None:
-        """Draw a razor-sharp straight-edged architectural Antigravity 'A' mark (zero jagged GDI curves)."""
+        """Render a crisp ClearType Google Sans 'A' emblem (zero jagged GDI canvas curves)."""
         th = self._theme
-        logo_cv = self._logo_cv
-        logo_cv.configure(bg=th["bg"])
-        logo_cv.delete("all")
-        logo_cv.create_rectangle(3, 3, 41, 41, fill=th["logo_bg"], outline=th["logo_bg"], width=1)
-        logo_cv.create_polygon(
-            22, 10,
-            32, 33,
-            27, 33,
-            22, 22,
-            17, 33,
-            12, 33,
-            fill=th["logo_fg"],
-            smooth=False,
-        )
+        self._logo_box.configure(bg=th["logo_bg"])
+        self._logo_lbl.configure(bg=th["logo_bg"], fg=th["logo_fg"])
 
     def _apply_log_tags(self) -> None:
         th = self._theme
@@ -1302,10 +1324,18 @@ class AgyBotDesktopWindow:
         left_hdr.pack(side="left", fill="y")
         self._w_bg.append(left_hdr)
 
-        # Iconic Antigravity rounded-squircle emblem with soft floating shadow
-        self._logo_cv = tk.Canvas(left_hdr, width=46, height=46, bg=th["bg"], highlightthickness=0)
-        self._logo_cv.pack(side="left", padx=(0, 14))
-        self._draw_logo_emblem()
+        # Crisp native ClearType Google Sans 'A' emblem (no jagged GDI polygon)
+        self._logo_box = tk.Frame(left_hdr, bg=th["logo_bg"], width=38, height=38)
+        self._logo_box.pack(side="left", padx=(0, 14), pady=2)
+        self._logo_box.pack_propagate(False)
+        self._logo_lbl = tk.Label(
+            self._logo_box,
+            text="A",
+            bg=th["logo_bg"],
+            fg=th["logo_fg"],
+            font=(self._font_ui, 17, "bold"),
+        )
+        self._logo_lbl.pack(expand=True)
 
         title_col = tk.Frame(left_hdr, bg=th["bg"])
         title_col.pack(side="left")
@@ -1324,19 +1354,25 @@ class AgyBotDesktopWindow:
         )
         self._lbl_brand.pack(side="left")
 
-        # Antigravity minimal status badge with breathing sonar pulse dot
+        # Minimal status badge with ClearType breathing dot
         pill_wrap = tk.Frame(
             title_row,
             bg=th["well"],
             highlightbackground=th["border"],
             highlightthickness=1,
             padx=10,
-            pady=3,
+            pady=2,
         )
         pill_wrap.pack(side="left", padx=(12, 0))
         self._pill_wrap = pill_wrap
-        self._pulse_cv = tk.Canvas(pill_wrap, width=16, height=16, bg=th["well"], highlightthickness=0)
-        self._pulse_cv.pack(side="left", padx=(0, 4))
+        self._pulse_dot = tk.Label(
+            pill_wrap,
+            text="●",
+            bg=th["well"],
+            fg=th["ok"],
+            font=(self._font_ui, 9),
+        )
+        self._pulse_dot.pack(side="left", padx=(0, 5))
         self._status_pill = tk.Label(
             pill_wrap,
             text="启动中",
@@ -1348,14 +1384,14 @@ class AgyBotDesktopWindow:
 
         self._sub_meta = tk.Label(
             title_col,
-            text=f"ANTIGRAVITY ENGINE  ·  PID {self._pid}  ·  运行 00:00:00",
+            text="运行 00:00:00",
             bg=th["bg"],
             fg=th["muted"],
-            font=(self._font_mono, 9),
+            font=(self._font_ui, 9),
         )
-        self._sub_meta.pack(anchor="w", pady=(3, 0))
+        self._sub_meta.pack(anchor="w", pady=(2, 0))
 
-        # Crisp Native ClearType Header Action Buttons
+        # Crisp Native ClearType Header Action Buttons (WebUI URL directly beside Enter WebUI)
         right_hdr = tk.Frame(header, bg=th["bg"])
         right_hdr.pack(side="right", fill="y", pady=(2, 0))
         self._w_bg.append(right_hdr)
@@ -1364,7 +1400,7 @@ class AgyBotDesktopWindow:
             right_hdr,
             tk_mod=tk,
             text="日间 ☀" if self._theme_mode == "dark" else "夜间 ☾",
-            command=self.toggle_theme,
+            command=lambda: self.toggle_theme(animate=True),
             parent_bg=th["bg"],
             variant="ghost",
             font=(self._font_ui, 9, "bold"),
@@ -1373,7 +1409,20 @@ class AgyBotDesktopWindow:
             shadow=False,
             theme=th,
         )
-        self._btn_theme.widget.pack(side="left", padx=(0, 8))
+        self._btn_theme.widget.pack(side="left", padx=(0, 10))
+
+        self._lbl_url = tk.Label(
+            right_hdr,
+            text=self._webui_url,
+            bg=th["bg"],
+            fg=th["muted"],
+            font=(self._font_ui, 9, "underline"),
+            cursor="hand2",
+        )
+        self._lbl_url.pack(side="left", padx=(0, 10))
+        self._lbl_url.bind("<Button-1>", lambda _e: self._open_webui())
+        self._lbl_url.bind("<Enter>", lambda _e: self._lbl_url.configure(fg=self._theme["ink"]))
+        self._lbl_url.bind("<Leave>", lambda _e: self._lbl_url.configure(fg=self._theme["muted"]))
 
         self._btn_open_webui = _AntigravityPillButton(
             right_hdr,
@@ -1389,22 +1438,6 @@ class AgyBotDesktopWindow:
             theme=th,
         )
         self._btn_open_webui.widget.pack(side="left", padx=(0, 8))
-
-        self._btn_copy_url = _AntigravityPillButton(
-            right_hdr,
-            tk_mod=tk,
-            text="复制地址",
-            command=self._copy_webui_url,
-            parent_bg=th["bg"],
-            variant="white",
-            font=(self._font_ui, 9),
-            height=34,
-            padx=14,
-            shadow=True,
-            min_width=84,
-            theme=th,
-        )
-        self._btn_copy_url.widget.pack(side="left", padx=(0, 8))
 
         self._btn_open_dir = _AntigravityPillButton(
             right_hdr,
@@ -1436,52 +1469,21 @@ class AgyBotDesktopWindow:
         )
         self._btn_stop.widget.pack(side="left")
 
-        self._anim_buttons.extend([self._btn_theme, self._btn_open_webui, self._btn_copy_url, self._btn_open_dir, self._btn_stop])
+        self._anim_buttons.extend([self._btn_theme, self._btn_open_webui, self._btn_open_dir, self._btn_stop])
 
-        # ===== Interactive 3D Anti-Gravity Wireframe Polyhedra Horizon Band =====
-        self._field_cv = tk.Canvas(shell, height=40, bg=th["bg"], highlightthickness=0, bd=0)
+        # ===== Ultra-Crisp 2px Animated Horizon Beam (Zero Jagged GDI Diagonal Lines) =====
+        self._field_cv = tk.Canvas(shell, height=2, bg=th["border"], highlightthickness=0, bd=0)
         self._field_cv.pack(fill="x")
-        self._field_cv.bind("<Motion>", self._on_field_motion)
-        self._field_cv.bind("<Leave>", self._on_field_leave)
-        sep1 = tk.Frame(shell, bg=th["border"], height=1)
-        sep1.pack(fill="x")
-        self._w_border_frames.append(sep1)
 
-        # ===== 2. Airy Antigravity Elevated Status Cards =====
-        strip = tk.Frame(shell, bg=th["bg_soft"], padx=22, pady=12)
+        # ===== 2. Clean Single-Row Clients Status Bar =====
+        strip = tk.Frame(shell, bg=th["bg_soft"], padx=22, pady=10)
         strip.pack(fill="x")
         self._w_bg_soft.append(strip)
 
-        url_wrap, url_box = self._make_ag_card(strip, padx=14, pady=9)
-        url_wrap.pack(side="left", padx=(0, 12))
-        lbl_url_k = tk.Label(url_box, text="WEBUI", bg=th["surface"], fg=th["dim"], font=(self._font_mono, 9, "bold"))
-        lbl_url_k.pack(side="left", padx=(0, 8))
-        self._w_lbl_dim_surface.append(lbl_url_k)
-        self._lbl_url = tk.Label(
-            url_box,
-            text=self._webui_url,
-            bg=th["surface"],
-            fg=th["ink"],
-            font=(self._font_mono, 10, "underline"),
-            cursor="hand2",
-        )
-        self._lbl_url.pack(side="left")
-        self._lbl_url.bind("<Button-1>", lambda _e: self._open_webui())
-        self._lbl_url.bind("<Enter>", lambda _e: self._lbl_url.configure(fg=self._theme["muted"]))
-        self._lbl_url.bind("<Leave>", lambda _e: self._lbl_url.configure(fg=self._theme["ink"]))
-
-        model_wrap, model_box = self._make_ag_card(strip, padx=14, pady=9)
-        model_wrap.pack(side="left", padx=(0, 12))
-        lbl_model_k = tk.Label(model_box, text="MODEL", bg=th["surface"], fg=th["dim"], font=(self._font_mono, 9, "bold"))
-        lbl_model_k.pack(side="left", padx=(0, 8))
-        self._w_lbl_dim_surface.append(lbl_model_k)
-        self._lbl_model = tk.Label(model_box, text="-", bg=th["surface"], fg=th["ink_2"], font=(self._font_mono, 10))
-        self._lbl_model.pack(side="left")
-
         plat_wrap, plat_box = self._make_ag_card(strip, padx=14, pady=9)
         plat_wrap.pack(side="left", fill="x", expand=True)
-        lbl_plat_k = tk.Label(plat_box, text="CLIENTS", bg=th["surface"], fg=th["dim"], font=(self._font_mono, 9, "bold"))
-        lbl_plat_k.pack(side="left", padx=(0, 8))
+        lbl_plat_k = tk.Label(plat_box, text="Clients", bg=th["surface"], fg=th["dim"], font=(self._font_ui, 9, "bold"))
+        lbl_plat_k.pack(side="left", padx=(0, 10))
         self._w_lbl_dim_surface.append(lbl_plat_k)
         self._lbl_platforms = tk.Label(
             plat_box,
@@ -1513,11 +1515,11 @@ class AgyBotDesktopWindow:
         self._seg_level = _SlidingSegmentedControl(
             toolbar,
             tk_mod=tk,
-            items=[("ALL", "全部"), ("INFO", "INFO"), ("WARNING", "WARN"), ("ERROR", "ERROR")],
+            items=[("ALL", "全部"), ("INFO", "Info"), ("WARNING", "Warn"), ("ERROR", "Error")],
             initial_key="ALL",
             on_change=self._set_level_filter,
             parent_bg=th["bg"],
-            font=(self._font_mono, 9, "bold"),
+            font=(self._font_ui, 9, "bold"),
             height=30,
             padx=10,
             theme=th,
@@ -1629,23 +1631,13 @@ class AgyBotDesktopWindow:
         log_hint = str(self._log_file_path) if self._log_file_path else str(self._work_dir / "bot.log")
         self._lbl_footer_left = tk.Label(
             footer,
-            text=f"LOG  {log_hint}",
-            bg=th["bg"],
-            fg=th["dim"],
-            font=(self._font_mono, 9),
-        )
-        self._lbl_footer_left.pack(side="left")
-        self._w_lbl_dim_bg.append(self._lbl_footer_left)
-
-        self._lbl_footer_right = tk.Label(
-            footer,
-            text="支持系统边缘半屏吸附  ·  最小化可后台常驻  ·  关闭将安全停止服务",
+            text=f"Log  {log_hint}",
             bg=th["bg"],
             fg=th["dim"],
             font=(self._font_ui, 9),
         )
-        self._lbl_footer_right.pack(side="right")
-        self._w_lbl_dim_bg.append(self._lbl_footer_right)
+        self._lbl_footer_left.pack(side="left")
+        self._w_lbl_dim_bg.append(self._lbl_footer_left)
 
         # ===== 5. Elevated Log Console Card =====
         log_outer = tk.Frame(shell, bg=th["bg_soft"], padx=22, pady=13)
@@ -1712,136 +1704,31 @@ class AgyBotDesktopWindow:
         self._mouse_vy = 0.0
 
     def _draw_antigravity_field(self, dt: float = 0.024) -> None:
-        """Render the breathing status dot and interactive 3D hollow wireframe polyhedra horizon field."""
+        """Render smooth ClearType breathing status dot and pixel-sharp 2px gliding horizon beam."""
         th = self._theme
-        # 1. Breathing Antigravity sonar pulse dot
-        pc = self._pulse_cv
-        pc.delete("all")
+        # 1. Smooth ClearType breathing dot (no jagged GDI oval)
         if self._runtime_state == "running":
-            ring_t = (self._anim_phase * 0.42) % 1.0
-            ring_r = 3.0 + 4.8 * ring_t
-            dot_col = th["ok"]
-            ring_col = _lerp_hex(dot_col, th["well"], ring_t ** 0.72)
-            pc.create_oval(8 - ring_r, 8 - ring_r, 8 + ring_r, 8 + ring_r, outline=ring_col, width=1.2)
-            pc.create_oval(5.2, 5.2, 10.8, 10.8, fill=dot_col, outline="")
+            pulse = 0.65 + 0.35 * math.sin(self._anim_phase * 1.8)
+            dot_col = _lerp_hex(th["well"], th["ok"], pulse)
         elif self._runtime_state == "starting":
-            blink = 0.5 + 0.5 * math.sin(self._anim_phase * 3.0)
-            pc.create_oval(5.2, 5.2, 10.8, 10.8, fill=_lerp_hex(th["dim"], th["ink"], blink), outline="")
+            blink = 0.35 + 0.65 * (0.5 + 0.5 * math.sin(self._anim_phase * 2.6))
+            dot_col = _lerp_hex(th["well"], th["ink"], blink)
         else:
-            pc.create_oval(5.2, 5.2, 10.8, 10.8, outline=th["err_fg"], width=1.4, fill=th["well"])
+            dot_col = th["err_fg"]
+        with contextlib.suppress(Exception):
+            self._pulse_dot.configure(fg=dot_col)
 
-        # 2. Interactive 3D hollow wireframe polyhedra rising against gravity
+        # 2. Pixel-sharp 2px gliding horizon light beam (100% horizontal, zero GDI aliasing)
         fc = self._field_cv
         w = fc.winfo_width()
         if w < 60:
             return
         fc.delete("all")
-        h = 40.0
-        boost = 1.0 + self._flow_boost * 2.0
-
-        # Subtle horizon sine wave
-        pts: list[float] = []
-        step = max(22, w // 42)
-        for x in range(0, w + step, step):
-            nx = x / max(1.0, float(w))
-            y = h * 0.56 + math.sin(nx * math.tau * 1.5 + self._anim_phase * 0.9) * (2.6 + self._flow_boost * 2.2)
-            pts.extend((float(x), y))
-        if len(pts) >= 4:
-            fc.create_line(*pts, fill=th["field_wave"], width=1.1, smooth=True)
-
-        damp_vel = math.exp(-3.8 * dt) if dt > 0 else 1.0
-        damp_pos = math.exp(-2.6 * dt) if dt > 0 else 1.0
-        damp_spin = math.exp(-3.0 * dt) if dt > 0 else 1.0
-        damp_excite = math.exp(-4.0 * dt) if dt > 0 else 1.0
-        if dt > 0:
-            p_dec = math.exp(-9.0 * dt)
-            self._mouse_vx *= p_dec
-            self._mouse_vy *= p_dec
-
-        excited_pts: list[tuple[float, float, float]] = []
-        for p in self._particles:
-            if dt > 0:
-                p["y"] = float(p["y"]) - float(p["vy"]) * boost * dt
-                if float(p["y"]) < -10.0:
-                    p["y"] = h + 10.0
-                    p["ox"] = 0.0
-                    p["oy"] = 0.0
-                    p["ovx"] = 0.0
-                    p["ovy"] = 0.0
-
-                base_x = (float(p["nx"]) + math.sin(self._anim_phase * float(p["sway_freq"]) + float(p["phase"])) * float(p["sway_amp"])) % 1.0 * w
-                cur_x = base_x + float(p["ox"])
-                cur_y = float(p["y"]) + float(p["oy"])
-
-                if self._mouse_x > -100:
-                    dx = cur_x - self._mouse_x
-                    dy = cur_y - self._mouse_y
-                    dist = math.hypot(dx, dy)
-                    if 0.8 < dist < 96.0:
-                        fall = 1.0 - dist / 96.0
-                        sm = fall * fall * (3.0 - 2.0 * fall)
-                        rep = 120.0 * sm * dt
-                        p["ovx"] = float(p["ovx"]) + (dx / dist) * rep + self._mouse_vx * sm * 1.8 * dt
-                        p["ovy"] = float(p["ovy"]) + (dy / dist) * rep + self._mouse_vy * sm * 1.8 * dt
-                        p["spin_boost"] = min(3.2, float(p["spin_boost"]) + sm * 4.0 * dt)
-                        p["excite"] = max(float(p["excite"]), sm)
-
-                p["ox"] = (float(p["ox"]) + float(p["ovx"]) * dt) * damp_pos
-                p["oy"] = (float(p["oy"]) + float(p["ovy"]) * dt) * damp_pos
-                p["ovx"] = float(p["ovx"]) * damp_vel
-                p["ovy"] = float(p["ovy"]) * damp_vel
-
-                sp = 1.0 + float(p["spin_boost"]) + self._flow_boost * 0.8
-                p["rx"] = float(p["rx"]) + float(p["vrx"]) * sp * dt
-                p["ry"] = float(p["ry"]) + float(p["vry"]) * sp * dt
-                p["rz"] = float(p["rz"]) + float(p["vrz"]) * sp * dt
-                p["spin_boost"] = float(p["spin_boost"]) * damp_spin
-                p["excite"] = float(p["excite"]) * damp_excite
-
-            draw_x = (float(p["nx"]) + math.sin(self._anim_phase * float(p["sway_freq"]) + float(p["phase"])) * float(p["sway_amp"])) % 1.0 * w + float(p["ox"])
-            draw_y = float(p["y"]) + float(p["oy"])
-            edge_fade = max(0.0, min(1.0, min(draw_y + 8.0, h - draw_y + 8.0) / 14.0))
-            if edge_fade <= 0.02:
-                continue
-
-            excite = float(p["excite"])
-            if excite > 0.16:
-                excited_pts.append((draw_x, draw_y, excite))
-
-            verts, edges = _POLY_TEMPLATES[int(p["tpl"])]
-            cx, sx = math.cos(float(p["rx"])), math.sin(float(p["rx"]))
-            cy, sy = math.cos(float(p["ry"])), math.sin(float(p["ry"]))
-            cz, sz = math.cos(float(p["rz"])), math.sin(float(p["rz"]))
-            r_scale = float(p["size"]) * (1.0 + excite * 0.16)
-
-            proj: list[tuple[float, float, float]] = []
-            for vx, vy, vz in verts:
-                y1 = vy * cx - vz * sx
-                z1 = vy * sx + vz * cx
-                x2 = vx * cy + z1 * sy
-                z2 = -vx * sy + z1 * cy
-                x3 = x2 * cz - y1 * sz
-                y3 = x2 * sz + y1 * cz
-                persp = 3.0 / (3.0 - z2 * 0.6)
-                proj.append((draw_x + x3 * r_scale * persp, draw_y + y3 * r_scale * persp, z2))
-
-            base_col = _lerp_hex(th["poly_base"], th["poly_active"], excite * 0.85)
-            for i0, i1 in edges:
-                a, b = proj[i0], proj[i1]
-                z_avg = (a[2] + b[2]) * 0.5
-                vis = max(0.18, min(0.95, (0.42 + (z_avg + 1.0) * 0.24 + excite * 0.26) * edge_fade))
-                col = _lerp_hex(th["bg"], base_col, vis)
-                fc.create_line(a[0], a[1], b[0], b[1], fill=col, width=1.0)
-
-        # Delicate proximity tether lines between cursor-excited polyhedra
-        for i in range(len(excited_pts)):
-            ax, ay, ae = excited_pts[i]
-            for j in range(i + 1, len(excited_pts)):
-                bx, by, be = excited_pts[j]
-                d = math.hypot(ax - bx, ay - by)
-                if d < 92.0:
-                    al = (1.0 - d / 92.0) * min(ae, be) * 0.65
-                    fc.create_line(ax, ay, bx, by, fill=_lerp_hex(th["bg"], th["poly_link"], al), width=1.0)
+        pos = ((self._anim_phase * 0.14) % 1.35) - 0.175
+        beam_w = max(90.0, w * (0.18 + self._flow_boost * 0.14))
+        cx = pos * w
+        beam_col = _lerp_hex(th["border"], th["ink"], 0.22 + self._flow_boost * 0.45)
+        fc.create_rectangle(cx - beam_w * 0.5, 0, cx + beam_w * 0.5, 2, fill=beam_col, outline="")
 
     def _schedule_anim_frame(self) -> None:
         if self._closing:
@@ -1855,6 +1742,26 @@ class AgyBotDesktopWindow:
             minimized = False
 
         if not minimized:
+            # Smooth 280ms Day/Night theme color morph transition
+            if self._theme_from is not None and self._theme_to is not None and self._theme_anim_t < 1.0:
+                self._theme_anim_t = min(1.0, self._theme_anim_t + dt / 0.28)
+                eased = 1.0 - (1.0 - self._theme_anim_t) ** 3
+                blended: dict[str, str] = {"mode": self._theme_to["mode"]}
+                for k, target_val in self._theme_to.items():
+                    if k == "mode":
+                        continue
+                    src_val = self._theme_from.get(k, target_val)
+                    if src_val.startswith("#") and target_val.startswith("#") and len(src_val) == 7 and len(target_val) == 7:
+                        blended[k] = _lerp_hex(src_val, target_val, eased)
+                    else:
+                        blended[k] = target_val
+                self._theme = blended
+                self._apply_palette(blended)
+                if self._theme_anim_t >= 1.0:
+                    self._theme = dict(self._theme_to)
+                    self._theme_from = None
+                    self._theme_to = None
+
             self._anim_phase += (1.75 + self._flow_boost * 2.2) * dt
             if self._flow_boost > 0.005:
                 self._flow_boost *= math.exp(-3.2 * dt)
@@ -2023,7 +1930,7 @@ class AgyBotDesktopWindow:
         if self._closing:
             return
         uptime_str = format_uptime(time.time() - self._started_at)
-        self._sub_meta.configure(text=f"ANTIGRAVITY ENGINE  ·  PID {self._pid}  ·  运行 {uptime_str}")
+        self._sub_meta.configure(text=f"运行 {uptime_str}")
 
         th = self._theme
         if self._runtime_state == "running":
@@ -2044,10 +1951,6 @@ class AgyBotDesktopWindow:
                     if live_url != self._webui_url:
                         self._webui_url = live_url
                         self._lbl_url.configure(text=live_url)
-
-                runner_info = snap.get("runner") if isinstance(snap.get("runner"), dict) else {}
-                model_name = str(runner_info.get("model") or getattr(getattr(self._app, "config", None), "agy", None).model or "-")
-                self._lbl_model.configure(text=model_name)
 
                 plats = snap.get("platforms") if isinstance(snap.get("platforms"), list) else []
                 plat_txt, online, total = format_platform_summary(plats)
