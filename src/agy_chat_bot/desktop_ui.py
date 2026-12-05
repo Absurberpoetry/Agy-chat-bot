@@ -2163,24 +2163,82 @@ class _WebViewDesktopApp:
         self._runtime_state = state
         self._runtime_error = error_msg
 
+    def _resolve_webview_hwnd(self) -> int:
+        if os.name != "nt":
+            return 0
+        try:
+            native = getattr(self._window, "native", None)
+            if native is not None and hasattr(native, "Handle"):
+                h = int(native.Handle.ToInt64())
+                if h:
+                    return h
+        except Exception:
+            pass
+        with contextlib.suppress(Exception):
+            return int(ctypes.windll.user32.FindWindowW(None, self.WINDOW_TITLE) or 0)
+        return 0
+
+    def _apply_transparent_rounded_frame(self, hwnd: int) -> None:
+        """Enable true per-pixel alpha DWM glass composition on Win10 & Win11 so Chromium's
+        anti-aliased CSS border-radius renders crisp rounded corners with zero border line."""
+        if os.name != "nt" or not hwnd:
+            return
+        try:
+            # 1. Extend DWM frame across entire client area (-1,-1,-1,-1) for true 8-bit alpha corners on Win10 & Win11!
+            class _MARGINS(ctypes.Structure):
+                _fields_ = [
+                    ("cxLeftWidth", ctypes.c_int),
+                    ("cxRightWidth", ctypes.c_int),
+                    ("cyTopHeight", ctypes.c_int),
+                    ("cyBottomHeight", ctypes.c_int),
+                ]
+
+            dwmapi = ctypes.WinDLL("dwmapi", use_last_error=True)
+            margins = _MARGINS(-1, -1, -1, -1)
+            dwmapi.DwmExtendFrameIntoClientArea(ctypes.c_void_p(hwnd), ctypes.byref(margins))
+
+            # 2. Ensure WinForms BackColor is pure black (alpha=0 in DWM sheet-of-glass)
+            native = getattr(self._window, "native", None)
+            if native is not None:
+                with contextlib.suppress(Exception):
+                    import System.Drawing as Drawing  # type: ignore[import-not-found]
+                    native.BackColor = Drawing.Color.Black
+
+            # 3. Preserve native Win10/11 resize & Aero Snap flags without re-adding titlebar caption
+            GWL_STYLE = -16
+            WS_THICKFRAME = 0x00040000
+            WS_MAXIMIZEBOX = 0x00010000
+            WS_MINIMIZEBOX = 0x00020000
+            SWP_NOMOVE = 0x0002
+            SWP_NOSIZE = 0x0001
+            SWP_NOZORDER = 0x0004
+            SWP_FRAMECHANGED = 0x0020
+            user32 = ctypes.windll.user32
+            style = user32.GetWindowLongW(ctypes.c_void_p(hwnd), GWL_STYLE)
+            user32.SetWindowLongW(
+                ctypes.c_void_p(hwnd),
+                GWL_STYLE,
+                style | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX,
+            )
+            user32.SetWindowPos(
+                ctypes.c_void_p(hwnd),
+                None,
+                0,
+                0,
+                0,
+                0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
+            )
+        except Exception:
+            pass
+
     def _sync_native_titlebar(self) -> None:
         if os.name != "nt":
             return
         with contextlib.suppress(Exception):
-            hwnd = int(ctypes.windll.user32.FindWindowW(None, self.WINDOW_TITLE) or 0)
+            hwnd = self._resolve_webview_hwnd()
             if hwnd:
-                # Preserve WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX for Win11 Aero Snap & resize
-                GWL_STYLE = -16
-                WS_THICKFRAME = 0x00040000
-                WS_MAXIMIZEBOX = 0x00010000
-                WS_MINIMIZEBOX = 0x00020000
-                user32 = ctypes.windll.user32
-                style = user32.GetWindowLongW(ctypes.c_void_p(hwnd), GWL_STYLE)
-                user32.SetWindowLongW(
-                    ctypes.c_void_p(hwnd),
-                    GWL_STYLE,
-                    style | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX,
-                )
+                self._apply_transparent_rounded_frame(hwnd)
                 apply_windows_titlebar_theme(hwnd, dark=(self._theme_mode == "dark"))
 
     def _api_minimize(self) -> None:
@@ -2191,11 +2249,11 @@ class _WebViewDesktopApp:
     def _api_toggle_maximize(self) -> None:
         if os.name == "nt":
             with contextlib.suppress(Exception):
-                hwnd = int(ctypes.windll.user32.FindWindowW(None, self.WINDOW_TITLE) or 0)
+                hwnd = self._resolve_webview_hwnd()
                 if hwnd:
                     user32 = ctypes.windll.user32
                     is_zoomed = bool(user32.IsZoomed(ctypes.c_void_p(hwnd)))
-                    user32.ShowWindow(ctypes.c_void_p(hwnd), 9 if is_zoomed else 3)  # SW_RESTORE=9, SW_MAXIMIZE=3
+                    user32.ShowWindow(ctypes.c_void_p(hwnd), 9 if is_zoomed else 3)
                     return
         if self._window is not None:
             with contextlib.suppress(Exception):
@@ -2287,7 +2345,6 @@ class _WebViewDesktopApp:
     def run(self) -> None:
         _enable_windows_dpi_awareness()
         bridge = _WebViewBridge(self)
-        bg = "#000000" if self._theme_mode == "dark" else "#FFFFFF"
         self._window = self._webview.create_window(
             self.WINDOW_TITLE,
             html=self._html,
@@ -2297,12 +2354,16 @@ class _WebViewDesktopApp:
             min_size=(760, 520),
             frameless=True,
             easy_drag=False,
-            background_color=bg,
+            transparent=True,
+            shadow=False,
         )
 
         def _on_shown() -> None:
             for delay in (0.15, 0.5, 1.2):
                 time.sleep(delay)
+                with contextlib.suppress(Exception):
+                    if self._window is not None:
+                        self._window.show()
                 self._sync_native_titlebar()
 
         threading.Thread(target=_on_shown, daemon=True).start()

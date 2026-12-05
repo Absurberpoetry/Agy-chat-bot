@@ -3154,42 +3154,45 @@
     background: rgba(15, 23, 42, 0.045);
     border-color: var(--input-focus-border);
   }
-  /* ===== Sunrise / Sunset Horizon View Transition + Aurora Morph + Day Soft Shadows ===== */
-  ::view-transition-old(root),
-  ::view-transition-new(root) {
-    animation: none;
-    mix-blend-mode: normal;
+  /* ===== Atmospheric Sky-Shift Day/Night Crossfade + Aurora Morph + Day Soft Shadows ===== */
+  ::view-transition-old(root) {
+    animation: wbSkyOut 920ms cubic-bezier(0.37, 0, 0.63, 1) both;
   }
   ::view-transition-new(root) {
-    z-index: 9999;
+    animation: wbSkyIn 920ms cubic-bezier(0.37, 0, 0.63, 1) both;
   }
-  #horizonSweep {
+  @keyframes wbSkyOut {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  @keyframes wbSkyIn {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  #skyTransition {
     position: fixed;
-    left: 0; right: 0;
-    height: 200px;
+    inset: 0;
     pointer-events: none;
     z-index: 10000;
     opacity: 0;
   }
-  #horizonSweep.sunrise {
-    background: linear-gradient(180deg, transparent 0%, rgba(255, 214, 145, 0.36) 45%, rgba(255, 245, 224, 0.56) 75%, transparent 100%);
-    animation: wbSweepUp 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  #skyTransition.to-day {
+    animation: wbSkyToDay 960ms cubic-bezier(0.37, 0, 0.63, 1) forwards;
   }
-  #horizonSweep.sunset {
-    background: linear-gradient(180deg, transparent 0%, rgba(56, 130, 246, 0.34) 40%, rgba(165, 206, 255, 0.42) 70%, transparent 100%);
-    animation: wbSweepDown 700ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+  #skyTransition.to-night {
+    animation: wbSkyToNight 960ms cubic-bezier(0.37, 0, 0.63, 1) forwards;
   }
-  @keyframes wbSweepUp {
-    0% { bottom: -180px; opacity: 0; }
-    20% { opacity: 1; }
-    85% { opacity: 0.72; }
-    100% { bottom: 105vh; opacity: 0; }
+  @keyframes wbSkyToDay {
+    0%   { opacity: 0; background: radial-gradient(120% 100% at 50% 80%, rgba(96, 148, 240, 0.16), rgba(30, 58, 138, 0.10)); }
+    32%  { opacity: 1; background: radial-gradient(120% 100% at 50% 72%, rgba(255, 198, 142, 0.22), rgba(147, 197, 253, 0.14)); }
+    66%  { opacity: 0.72; background: radial-gradient(120% 100% at 50% 45%, rgba(255, 242, 214, 0.24), rgba(255, 255, 255, 0.14)); }
+    100% { opacity: 0; background: transparent; }
   }
-  @keyframes wbSweepDown {
-    0% { top: -180px; opacity: 0; }
-    20% { opacity: 1; }
-    85% { opacity: 0.72; }
-    100% { top: 105vh; opacity: 0; }
+  @keyframes wbSkyToNight {
+    0%   { opacity: 0; background: radial-gradient(120% 100% at 50% 60%, rgba(255, 184, 118, 0.16), rgba(251, 146, 140, 0.10)); }
+    34%  { opacity: 1; background: radial-gradient(120% 100% at 50% 55%, rgba(244, 152, 114, 0.18), rgba(56, 86, 168, 0.20)); }
+    68%  { opacity: 0.78; background: radial-gradient(120% 100% at 50% 75%, rgba(24, 52, 128, 0.26), rgba(4, 10, 28, 0.18)); }
+    100% { opacity: 0; background: transparent; }
   }
   /* Aurora morph: Day interior pastel clouds expand outward to edges on Night, contract inward on Day */
   html.morph-to-night .cfg-sheet,
@@ -3398,7 +3401,7 @@
 </style>
 </head>
 <body>
-<div id="horizonSweep" aria-hidden="true"></div>
+<div id="skyTransition" aria-hidden="true"></div>
 
 <!-- Full-Screen Morphing Geometric Matrix Canvas (Trajectory expressed via glyph morphs, no mouse tail!) -->
 <canvas id="matrixCanvas" aria-hidden="true"></canvas>
@@ -6770,19 +6773,19 @@ syncThemeToggleIcon();
 
 function toggleTheme() {
   const next = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
-  const isSunrise = next === 'light';
+  const toDay = next === 'light';
   const root = document.documentElement;
 
-  const triggerHorizonBand = () => {
-    const sw = document.getElementById('horizonSweep');
-    if (sw) {
-      sw.className = '';
-      void sw.offsetWidth;
-      sw.className = isSunrise ? 'sunrise' : 'sunset';
+  const triggerSkyShift = () => {
+    const sky = document.getElementById('skyTransition');
+    if (sky) {
+      sky.className = '';
+      void sky.offsetWidth;
+      sky.className = toDay ? 'to-day' : 'to-night';
     }
     root.classList.remove('morph-to-day', 'morph-to-night');
-    root.classList.add(isSunrise ? 'morph-to-day' : 'morph-to-night');
-    setTimeout(() => root.classList.remove('morph-to-day', 'morph-to-night'), 740);
+    root.classList.add(toDay ? 'morph-to-day' : 'morph-to-night');
+    setTimeout(() => root.classList.remove('morph-to-day', 'morph-to-night'), 980);
   };
 
   const apply = () => {
@@ -6793,22 +6796,10 @@ function toggleTheme() {
   };
 
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!reduced) triggerSkyShift();
   if (!reduced && typeof document.startViewTransition === 'function') {
-    triggerHorizonBand();
-    const vt = document.startViewTransition(apply);
-    vt.ready.then(() => {
-      // Sunrise: rises smoothly from bottom horizon; Sunset: descends from top sky
-      const frames = isSunrise
-        ? { clipPath: ['inset(100% 0 0 0)', 'inset(0% 0 0 0)'] }
-        : { clipPath: ['inset(0 0 100% 0)', 'inset(0 0 0% 0)'] };
-      root.animate(frames, {
-        duration: 680,
-        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
-        pseudoElement: '::view-transition-new(root)',
-      });
-    }).catch(() => {});
+    document.startViewTransition(apply);
   } else {
-    triggerHorizonBand();
     apply();
   }
 }
