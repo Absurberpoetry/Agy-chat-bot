@@ -2654,17 +2654,35 @@
     padding: 8px 4px 10px;
   }
   .cfg-sheet {
-    background: var(--glass-1);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    border: 1px solid var(--border);
-    border-radius: 12px;
+    background:
+      radial-gradient(62% 54% at 4% 28%, rgba(251, 146, 140, 0.09), transparent 68%),
+      radial-gradient(58% 50% at 96% 24%, rgba(56, 189, 248, 0.09), transparent 68%),
+      radial-gradient(55% 50% at 50% 0%, rgba(52, 211, 153, 0.07), transparent 65%),
+      radial-gradient(60% 52% at 22% 96%, rgba(251, 191, 36, 0.07), transparent 68%),
+      rgba(20, 22, 30, 0.68);
+    backdrop-filter: blur(22px) saturate(145%);
+    -webkit-backdrop-filter: blur(22px) saturate(145%);
+    border: none;
+    border-radius: 16px;
+    box-shadow: 0 14px 40px rgba(0, 0, 0, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     overflow: hidden;
-    padding: 4px 16px 8px;
+    padding: 6px 20px 10px;
   }
   [data-theme="light"] .cfg-sheet {
-    background: rgba(255, 255, 255, 0.90);
-    border-color: #E5E7EF;
+    background:
+      radial-gradient(60% 55% at 0% 35%, rgba(255, 168, 158, 0.16), transparent 64%),
+      radial-gradient(56% 50% at 100% 25%, rgba(125, 211, 252, 0.17), transparent 64%),
+      radial-gradient(52% 46% at 52% 0%, rgba(134, 239, 172, 0.13), transparent 62%),
+      radial-gradient(58% 52% at 16% 100%, rgba(253, 224, 138, 0.16), transparent 64%),
+      radial-gradient(54% 48% at 88% 96%, rgba(196, 181, 253, 0.14), transparent 64%),
+      rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    border: none;
+    box-shadow:
+      0 14px 44px rgba(15, 23, 42, 0.06),
+      0 2px 12px rgba(15, 23, 42, 0.03),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
   }
   .cfg-pane-hd {
     padding: 14px 4px 10px;
@@ -2867,16 +2885,29 @@
     font-weight: 700;
   }
 
-  /* Floating Inspectors (Model / Side / Related): clean crisp surface, no inner box-in-box */
+  /* Floating Inspectors (Model / Side / Related): matching gradient frosted glass, colorless border */
+  .model-inspector,
+  .side-inspector,
+  .rel-inspector {
+    border: none;
+    border-radius: 16px;
+  }
   [data-theme="light"] .model-inspector,
   [data-theme="light"] .side-inspector,
   [data-theme="light"] .rel-inspector {
-    background: #FFFFFF;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    border: 1px solid #E5E7EF;
-    border-radius: 8px;
-    box-shadow: 0 12px 36px rgba(15, 23, 42, 0.08);
+    background:
+      radial-gradient(70% 55% at 0% 20%, rgba(255, 168, 158, 0.14), transparent 65%),
+      radial-gradient(70% 55% at 100% 80%, rgba(125, 211, 252, 0.15), transparent 65%),
+      radial-gradient(60% 45% at 50% 0%, rgba(134, 239, 172, 0.10), transparent 62%),
+      rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    border: none;
+    border-radius: 16px;
+    box-shadow:
+      0 16px 46px rgba(15, 23, 42, 0.075),
+      0 2px 12px rgba(15, 23, 42, 0.03),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
   }
   .rel-info-card,
   .rel-usage-card,
@@ -2911,24 +2942,39 @@
     border: 1px solid var(--border);
   }
 
-  /* 3. Personas / Plugins / Skill & MCP (.studio-grid): clean outer panel borders, borderless inner items */
+  /* 3. Personas / Plugins / Skill & MCP (.studio-grid): matching gradient frosted glass, colorless border */
   .studio-grid {
     padding: 10px 14px 14px;
     gap: 14px;
   }
   .studio-left,
   .studio-right {
-    background: var(--glass-1);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    border: 1px solid var(--border);
-    border-radius: 12px;
+    background:
+      radial-gradient(62% 54% at 4% 25%, rgba(251, 146, 140, 0.08), transparent 68%),
+      radial-gradient(58% 50% at 96% 78%, rgba(56, 189, 248, 0.08), transparent 68%),
+      rgba(20, 22, 30, 0.68);
+    backdrop-filter: blur(22px) saturate(145%);
+    -webkit-backdrop-filter: blur(22px) saturate(145%);
+    border: none;
+    border-radius: 16px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     overflow: hidden;
   }
   [data-theme="light"] .studio-left,
   [data-theme="light"] .studio-right {
-    background: rgba(255, 255, 255, 0.90);
-    border-color: #E5E7EF;
+    background:
+      radial-gradient(62% 52% at 0% 30%, rgba(255, 168, 158, 0.14), transparent 64%),
+      radial-gradient(58% 52% at 100% 25%, rgba(125, 211, 252, 0.15), transparent 64%),
+      radial-gradient(55% 48% at 18% 100%, rgba(253, 224, 138, 0.14), transparent 64%),
+      radial-gradient(54% 48% at 88% 95%, rgba(196, 181, 253, 0.12), transparent 64%),
+      rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    border: none;
+    box-shadow:
+      0 14px 42px rgba(15, 23, 42, 0.055),
+      0 2px 10px rgba(15, 23, 42, 0.028),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
   }
   .studio-hd {
     background: transparent;
@@ -2966,19 +3012,33 @@
     border-left-color: var(--text-strong) !important;
   }
 
-  /* 4. Memory & RAG (#view-memory): crisp outer column borders preserved, borderless inner rows */
+  /* 4. Memory & RAG (#view-memory): matching gradient frosted glass, colorless border */
   #view-memory .cfg-card {
-    background: var(--glass-1);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    box-shadow: none;
-    padding: 14px 18px !important;
+    background:
+      radial-gradient(62% 54% at 4% 25%, rgba(251, 146, 140, 0.08), transparent 68%),
+      radial-gradient(58% 50% at 96% 78%, rgba(56, 189, 248, 0.08), transparent 68%),
+      rgba(20, 22, 30, 0.68);
+    border: none;
+    border-radius: 16px;
+    backdrop-filter: blur(22px) saturate(145%);
+    -webkit-backdrop-filter: blur(22px) saturate(145%);
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    padding: 16px 20px !important;
   }
   [data-theme="light"] #view-memory .cfg-card {
-    background: rgba(255, 255, 255, 0.90);
-    border-color: #E5E7EF;
+    background:
+      radial-gradient(62% 52% at 0% 30%, rgba(255, 168, 158, 0.14), transparent 64%),
+      radial-gradient(58% 52% at 100% 25%, rgba(125, 211, 252, 0.15), transparent 64%),
+      radial-gradient(55% 48% at 18% 100%, rgba(253, 224, 138, 0.14), transparent 64%),
+      radial-gradient(54% 48% at 88% 95%, rgba(196, 181, 253, 0.12), transparent 64%),
+      rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    border: none;
+    box-shadow:
+      0 14px 42px rgba(15, 23, 42, 0.055),
+      0 2px 10px rgba(15, 23, 42, 0.028),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
   }
   #view-memory .mem-action-bar {
     background: transparent;
@@ -3012,24 +3072,39 @@
     padding: 8px 0 8px 14px;
   }
 
-  /* 5. Agy CLI (#view-cli): clean outer panel borders preserved, borderless inner toolbar/shortcuts */
+  /* 5. Agy CLI (#view-cli): matching gradient frosted glass, colorless border */
   .cli-grid {
     padding: 10px 14px 14px;
     gap: 14px;
   }
   .cli-left,
   .cli-right {
-    background: var(--glass-1);
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
-    border: 1px solid var(--border);
-    border-radius: 12px;
+    background:
+      radial-gradient(62% 54% at 4% 25%, rgba(251, 146, 140, 0.08), transparent 68%),
+      radial-gradient(58% 50% at 96% 78%, rgba(56, 189, 248, 0.08), transparent 68%),
+      rgba(20, 22, 30, 0.68);
+    backdrop-filter: blur(22px) saturate(145%);
+    -webkit-backdrop-filter: blur(22px) saturate(145%);
+    border: none;
+    border-radius: 16px;
+    box-shadow: 0 12px 36px rgba(0, 0, 0, 0.26), inset 0 1px 0 rgba(255, 255, 255, 0.06);
     overflow: hidden;
   }
   [data-theme="light"] .cli-left,
   [data-theme="light"] .cli-right {
-    background: rgba(255, 255, 255, 0.90);
-    border-color: #E5E7EF;
+    background:
+      radial-gradient(62% 52% at 0% 30%, rgba(255, 168, 158, 0.14), transparent 64%),
+      radial-gradient(58% 52% at 100% 25%, rgba(125, 211, 252, 0.15), transparent 64%),
+      radial-gradient(55% 48% at 18% 100%, rgba(253, 224, 138, 0.14), transparent 64%),
+      radial-gradient(54% 48% at 88% 95%, rgba(196, 181, 253, 0.12), transparent 64%),
+      rgba(255, 255, 255, 0.72);
+    backdrop-filter: blur(24px) saturate(150%);
+    -webkit-backdrop-filter: blur(24px) saturate(150%);
+    border: none;
+    box-shadow:
+      0 14px 42px rgba(15, 23, 42, 0.055),
+      0 2px 10px rgba(15, 23, 42, 0.028),
+      inset 0 1px 0 rgba(255, 255, 255, 0.92);
   }
   .cli-hd {
     background: transparent;
