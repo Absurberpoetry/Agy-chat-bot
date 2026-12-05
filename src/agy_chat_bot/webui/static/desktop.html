@@ -170,7 +170,11 @@
     justify-content: space-between;
     gap: 14px;
     flex-shrink: 0;
-    padding: 2px 2px;
+    padding: 4px 2px;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: none;
+    cursor: default;
   }
   .hero-left {
     display: flex;
@@ -469,13 +473,23 @@
     display: flex; align-items: center; justify-content: space-between;
     flex-shrink: 0;
   }
+  /* Invisible 16px corner resize handle */
+  .resize-grip {
+    position: fixed;
+    right: 0; bottom: 0;
+    width: 16px; height: 16px;
+    cursor: nwse-resize;
+    touch-action: none;
+    user-select: none;
+    z-index: 50;
+  }
 </style>
 </head>
 <body>
 <div class="stage">
 <div class="stage-aurora" aria-hidden="true"></div>
 <div id="skyTransition" aria-hidden="true"></div>
-  <header class="hero pywebview-drag-region" ondblclick="toggleMax()">
+  <header id="heroDragBar" class="hero" ondblclick="toggleMax()">
     <div class="hero-left">
       <!-- Exact sculpted Antigravity WebUI splash emblem -->
       <svg class="emblem-svg" viewBox="36 28 120 124" fill="none" aria-hidden="true">
@@ -552,6 +566,7 @@
       <span id="logCountText">0 条</span>
     </div>
   </main>
+  <div id="resizeGrip" class="resize-grip" title="拖动调整窗口大小"></div>
 </div>
 
 <script>
@@ -616,6 +631,159 @@ function openLogDir() { const b = api(); if (b) b.open_log_dir(); }
 function requestClose() { const b = api(); if (b) b.request_close(); }
 function minWin() { const b = api(); if (b) b.minimize_window(); }
 function toggleMax() { const b = api(); if (b) b.toggle_maximize(); }
+
+// Smooth physical-pixel frameless drag + automatic Left/Right/Top half-screen edge snap!
+(function initWindowDragAndResize() {
+  const bar = document.getElementById('heroDragBar');
+  const grip = document.getElementById('resizeGrip');
+
+  if (bar) {
+    let dragging = false;
+    let dragReady = false;
+    let inFlight = false;
+    let pendingMove = false;
+    let dragSeq = 0;
+
+    async function pumpDragMove() {
+      if (!dragging || !dragReady) return;
+      if (inFlight) { pendingMove = true; return; }
+      const b = api();
+      if (!b || !b.drag_move) return;
+      inFlight = true;
+      pendingMove = false;
+      try {
+        await b.drag_move();
+      } catch (_) {}
+      inFlight = false;
+      if (dragging && dragReady && pendingMove) {
+        pendingMove = false;
+        pumpDragMove();
+      }
+    }
+
+    function stopDrag(ev) {
+      if (!dragging) return;
+      dragging = false;
+      dragReady = false;
+      pendingMove = false;
+      dragSeq++;
+      if (ev && ev.pointerId !== undefined) {
+        try { bar.releasePointerCapture(ev.pointerId); } catch (_) {}
+      }
+      const b = api();
+      if (b && b.end_drag) b.end_drag();
+    }
+
+    bar.addEventListener('pointerdown', async (ev) => {
+      if (ev.button !== 0) return;
+      if (ev.target.closest('button, a, input')) return;
+      const b = api();
+      if (!b || !b.begin_drag) return;
+      ev.preventDefault();
+      try { bar.setPointerCapture(ev.pointerId); } catch (_) {}
+      const seq = ++dragSeq;
+      dragging = true;
+      dragReady = false;
+      inFlight = false;
+      pendingMove = false;
+      try {
+        const ok = await b.begin_drag();
+        if (!ok || !dragging || seq !== dragSeq) return;
+        dragReady = true;
+        if (pendingMove) {
+          pendingMove = false;
+          pumpDragMove();
+        }
+      } catch (_) {
+        dragging = false;
+        dragReady = false;
+      }
+    });
+
+    bar.addEventListener('pointermove', () => {
+      if (!dragging) return;
+      if (!dragReady) { pendingMove = true; return; }
+      pumpDragMove();
+    });
+
+    bar.addEventListener('pointerup', stopDrag);
+    bar.addEventListener('pointercancel', stopDrag);
+    bar.addEventListener('lostpointercapture', stopDrag);
+  }
+
+  if (grip) {
+    let resizing = false;
+    let resizeReady = false;
+    let inFlight = false;
+    let pendingResize = false;
+    let resizeSeq = 0;
+
+    async function pumpResizeMove() {
+      if (!resizing || !resizeReady) return;
+      if (inFlight) { pendingResize = true; return; }
+      const b = api();
+      if (!b || !b.resize_move) return;
+      inFlight = true;
+      pendingResize = false;
+      try {
+        await b.resize_move();
+      } catch (_) {}
+      inFlight = false;
+      if (resizing && resizeReady && pendingResize) {
+        pendingResize = false;
+        pumpResizeMove();
+      }
+    }
+
+    function stopResize(ev) {
+      if (!resizing) return;
+      resizing = false;
+      resizeReady = false;
+      pendingResize = false;
+      resizeSeq++;
+      if (ev && ev.pointerId !== undefined) {
+        try { grip.releasePointerCapture(ev.pointerId); } catch (_) {}
+      }
+      const b = api();
+      if (b && b.end_resize) b.end_resize();
+    }
+
+    grip.addEventListener('pointerdown', async (ev) => {
+      if (ev.button !== 0) return;
+      const b = api();
+      if (!b || !b.begin_resize) return;
+      ev.preventDefault();
+      try { grip.setPointerCapture(ev.pointerId); } catch (_) {}
+      const seq = ++resizeSeq;
+      resizing = true;
+      resizeReady = false;
+      inFlight = false;
+      pendingResize = false;
+      try {
+        const ok = await b.begin_resize();
+        if (!ok || !resizing || seq !== resizeSeq) return;
+        resizeReady = true;
+        if (pendingResize) {
+          pendingResize = false;
+          pumpResizeMove();
+        }
+      } catch (_) {
+        resizing = false;
+        resizeReady = false;
+      }
+    });
+
+    grip.addEventListener('pointermove', () => {
+      if (!resizing) return;
+      if (!resizeReady) { pendingResize = true; return; }
+      pumpResizeMove();
+    });
+
+    grip.addEventListener('pointerup', stopResize);
+    grip.addEventListener('pointercancel', stopResize);
+    grip.addEventListener('lostpointercapture', stopResize);
+  }
+})();
 
 function setLevel(lvl, btn) {
   levelFilter = lvl;

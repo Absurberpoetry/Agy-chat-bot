@@ -2100,6 +2100,36 @@ class _WebViewBridge:
     def toggle_maximize(self) -> None:
         self._owner._api_toggle_maximize()
 
+    def get_window_rect(self) -> dict[str, int]:
+        return self._owner._api_get_window_rect()
+
+    def move_window(self, x: int, y: int) -> None:
+        self._owner._api_move_window(int(x), int(y))
+
+    def snap_window(self, edge: str) -> None:
+        self._owner._api_snap_window(str(edge or ""))
+
+    def resize_window(self, w: int, h: int) -> None:
+        self._owner._api_resize_window(int(w), int(h))
+
+    def begin_drag(self) -> bool:
+        return self._owner._api_begin_drag()
+
+    def drag_move(self) -> None:
+        self._owner._api_drag_move()
+
+    def end_drag(self) -> None:
+        self._owner._api_end_drag()
+
+    def begin_resize(self) -> bool:
+        return self._owner._api_begin_resize()
+
+    def resize_move(self) -> None:
+        self._owner._api_resize_move()
+
+    def end_resize(self) -> None:
+        self._owner._api_end_resize()
+
 
 class _WebViewDesktopApp:
     """Modern Hardware-Accelerated Edge WebView2 Native Desktop Console.
@@ -2137,6 +2167,10 @@ class _WebViewDesktopApp:
         self._theme_file = self._work_dir / "desktop_ui_theme.json"
         self._theme_mode = self._load_theme_pref()
         self._window: Any = None
+        self._drag_origin: tuple[int, int, int, int] | None = None
+        self._resize_origin: tuple[int, int, int, int] | None = None
+        self._restore_rect: tuple[int, int, int, int] | None = None
+        self._is_workarea_max: bool = False
 
         html_path = Path(__file__).resolve().parent / "webui" / "static" / "desktop.html"
         if not html_path.is_file():
@@ -2178,38 +2212,51 @@ class _WebViewDesktopApp:
             return int(ctypes.windll.user32.FindWindowW(None, self.WINDOW_TITLE) or 0)
         return 0
 
-    def _apply_window_rounding(self, hwnd: int) -> None:
-        """Apply crisp rounded corners on BOTH Win11 (native DWM) and Win10 (physical DPI SetWindowRgn)."""
+    @staticmethod
+    def _configure_win32_sigs() -> tuple[Any, Any]:
+        from ctypes import wintypes
+
+        user32 = ctypes.windll.user32
+        gdi32 = ctypes.windll.gdi32
+        user32.IsZoomed.argtypes = [ctypes.c_void_p]
+        user32.IsZoomed.restype = ctypes.c_bool
+        user32.SetWindowRgn.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_bool]
+        user32.SetWindowRgn.restype = ctypes.c_int
+        user32.GetWindowRect.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.RECT)]
+        user32.GetWindowRect.restype = ctypes.c_bool
+        user32.SetWindowPos.argtypes = [
+            ctypes.c_void_p, ctypes.c_void_p,
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_uint,
+        ]
+        user32.SetWindowPos.restype = ctypes.c_bool
+        user32.GetCursorPos.argtypes = [ctypes.POINTER(wintypes.POINT)]
+        user32.GetCursorPos.restype = ctypes.c_bool
+        user32.ShowWindow.argtypes = [ctypes.c_void_p, ctypes.c_int]
+        user32.ShowWindow.restype = ctypes.c_bool
+        gdi32.CreateRoundRectRgn.argtypes = [
+            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int
+        ]
+        gdi32.CreateRoundRectRgn.restype = ctypes.c_void_p
+        return user32, gdi32
+
+    def _apply_window_rounding(self, hwnd: int, *, clear: bool = False) -> None:
+        """Apply crisp rounded corners on BOTH Win11 (native DWM) and Win10 (64-bit safe SetWindowRgn).
+
+        On Windows 10, Edge WebView2 uses child windowed HWNDs (Chrome_WidgetWin_0/1,
+        Intermediate D3D Window) that paint on top of the parent Form; therefore SetWindowRgn
+        MUST be applied to BOTH the top-level Form HWND and every full-size child HWND.
+        """
         if os.name != "nt" or not hwnd:
             return
         try:
-            user32 = ctypes.windll.user32
+            from ctypes import wintypes
+
+            user32, gdi32 = self._configure_win32_sigs()
             is_win11 = getattr(sys.getwindowsversion(), "build", 0) >= 22000
 
-            # Preserve native resize & Aero Snap flags without re-adding titlebar caption
-            GWL_STYLE = -16
-            WS_THICKFRAME = 0x00040000
-            WS_MAXIMIZEBOX = 0x00010000
-            WS_MINIMIZEBOX = 0x00020000
-            style = user32.GetWindowLongW(ctypes.c_void_p(hwnd), GWL_STYLE)
-            want = style | WS_THICKFRAME | WS_MAXIMIZEBOX | WS_MINIMIZEBOX
-            if want != style:
-                user32.SetWindowLongW(ctypes.c_void_p(hwnd), GWL_STYLE, want)
-                user32.SetWindowPos(
-                    ctypes.c_void_p(hwnd), None, 0, 0, 0, 0, 0x0002 | 0x0001 | 0x0004 | 0x0020
-                )
-
             if is_win11:
-                # Win11: native hardware-antialiased rounded corners + colorless border
                 apply_windows_titlebar_theme(hwnd, dark=(self._theme_mode == "dark"))
                 return
-
-            # Win10: exact physical DPI-scaled rounded region matching actual GetWindowRect
-            if bool(user32.IsZoomed(ctypes.c_void_p(hwnd))):
-                user32.SetWindowRgn(ctypes.c_void_p(hwnd), None, True)
-                return
-
-            from ctypes import wintypes
 
             rc = wintypes.RECT()
             if not user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(rc)):
@@ -2218,13 +2265,47 @@ class _WebViewDesktopApp:
             h_px = int(rc.bottom - rc.top)
             if w_px <= 10 or h_px <= 10:
                 return
+
+            # Enumerate all descendant HWNDs (WinForms WebView2 host + Chrome_WidgetWin_0/1 + D3D)
+            child_hwnds: list[int] = []
+            enum_proc_type = ctypes.WINFUNCTYPE(ctypes.c_bool, ctypes.c_void_p, ctypes.c_void_p)
+
+            def _enum_cb(ch: int, _lparam: int) -> bool:
+                if ch:
+                    child_hwnds.append(int(ch))
+                return True
+
+            cb = enum_proc_type(_enum_cb)
+            user32.EnumChildWindows.argtypes = [ctypes.c_void_p, enum_proc_type, ctypes.c_void_p]
+            user32.EnumChildWindows.restype = ctypes.c_bool
+            user32.EnumChildWindows(ctypes.c_void_p(hwnd), cb, None)
+
+            should_clear = clear or self._is_workarea_max or bool(user32.IsZoomed(ctypes.c_void_p(hwnd)))
+            if should_clear:
+                user32.SetWindowRgn(ctypes.c_void_p(hwnd), None, True)
+                for ch in child_hwnds:
+                    user32.SetWindowRgn(ctypes.c_void_p(ch), None, True)
+                return
+
             dpi = _get_windows_dpi(hwnd)
-            r_px = max(10, int(round(16.0 * dpi / 96.0)))
-            gdi32 = ctypes.windll.gdi32
-            gdi32.CreateRoundRectRgn.restype = ctypes.c_void_p
-            rgn = gdi32.CreateRoundRectRgn(0, 0, w_px + 1, h_px + 1, r_px * 2, r_px * 2)
-            if rgn:
-                user32.SetWindowRgn(ctypes.c_void_p(hwnd), ctypes.c_void_p(rgn), True)
+            r_px = max(14, int(round(18.0 * dpi / 96.0)))
+
+            # Apply rounded region to the top-level Form HWND
+            top_rgn = gdi32.CreateRoundRectRgn(0, 0, w_px + 1, h_px + 1, r_px * 2, r_px * 2)
+            if top_rgn:
+                user32.SetWindowRgn(ctypes.c_void_p(hwnd), ctypes.c_void_p(top_rgn), True)
+
+            # Apply matching fresh rounded region to every full-size WebView2 descendant HWND
+            for ch in child_hwnds:
+                crc = wintypes.RECT()
+                if not user32.GetWindowRect(ctypes.c_void_p(ch), ctypes.byref(crc)):
+                    continue
+                cw = int(crc.right - crc.left)
+                ch_h = int(crc.bottom - crc.top)
+                if cw >= w_px - 20 and ch_h >= h_px - 20:
+                    crgn = gdi32.CreateRoundRectRgn(0, 0, cw + 1, ch_h + 1, r_px * 2, r_px * 2)
+                    if crgn:
+                        user32.SetWindowRgn(ctypes.c_void_p(ch), ctypes.c_void_p(crgn), True)
         except Exception:
             pass
 
@@ -2244,21 +2325,232 @@ class _WebViewDesktopApp:
             with contextlib.suppress(Exception):
                 self._window.minimize()
 
+    def _api_get_window_rect(self) -> dict[str, int]:
+        if os.name == "nt":
+            with contextlib.suppress(Exception):
+                from ctypes import wintypes
+
+                user32, _ = self._configure_win32_sigs()
+                hwnd = self._resolve_webview_hwnd()
+                if hwnd:
+                    rc = wintypes.RECT()
+                    if user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(rc)):
+                        return {
+                            "x": int(rc.left),
+                            "y": int(rc.top),
+                            "w": int(rc.right - rc.left),
+                            "h": int(rc.bottom - rc.top),
+                        }
+        return {"x": 100, "y": 80, "w": 1080, "h": 700}
+
+    def _api_move_window(self, x: int, y: int) -> None:
+        if os.name == "nt":
+            with contextlib.suppress(Exception):
+                user32, _ = self._configure_win32_sigs()
+                hwnd = self._resolve_webview_hwnd()
+                if hwnd:
+                    # SWP_NOSIZE(1) | SWP_NOZORDER(4) | SWP_NOACTIVATE(0x10)
+                    user32.SetWindowPos(ctypes.c_void_p(hwnd), None, int(x), int(y), 0, 0, 0x0015)
+                    return
+        if self._window is not None:
+            with contextlib.suppress(Exception):
+                self._window.move(int(x), int(y))
+
+    def _api_resize_window(self, w: int, h: int) -> None:
+        nw = max(760, int(w))
+        nh = max(520, int(h))
+        if os.name == "nt":
+            with contextlib.suppress(Exception):
+                user32, _ = self._configure_win32_sigs()
+                hwnd = self._resolve_webview_hwnd()
+                if hwnd:
+                    self._is_workarea_max = False
+                    # SWP_NOMOVE(2) | SWP_NOZORDER(4)
+                    user32.SetWindowPos(ctypes.c_void_p(hwnd), None, 0, 0, nw, nh, 0x0006)
+                    self._apply_window_rounding(hwnd)
+                    return
+        if self._window is not None:
+            with contextlib.suppress(Exception):
+                self._window.resize(nw, nh)
+
+    def _api_begin_drag(self) -> bool:
+        if os.name != "nt":
+            return False
+        try:
+            from ctypes import wintypes
+
+            user32, _ = self._configure_win32_sigs()
+            hwnd = self._resolve_webview_hwnd()
+            if not hwnd:
+                return False
+            pt = wintypes.POINT()
+            rc = wintypes.RECT()
+            if not user32.GetCursorPos(ctypes.byref(pt)):
+                return False
+            if not user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(rc)):
+                return False
+            # If maximized, smoothly restore around the cursor before dragging
+            if self._is_workarea_max or bool(user32.IsZoomed(ctypes.c_void_p(hwnd))):
+                if bool(user32.IsZoomed(ctypes.c_void_p(hwnd))):
+                    user32.ShowWindow(ctypes.c_void_p(hwnd), 9)
+                self._is_workarea_max = False
+                rw, rh = (self._restore_rect[2], self._restore_rect[3]) if self._restore_rect else (1080, 700)
+                nx = int(pt.x - rw // 2)
+                ny = max(0, int(pt.y - 28))
+                user32.SetWindowPos(ctypes.c_void_p(hwnd), None, nx, ny, rw, rh, 0x0004)
+                self._apply_window_rounding(hwnd)
+                user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(rc))
+            self._drag_origin = (int(pt.x), int(pt.y), int(rc.left), int(rc.top))
+            return True
+        except Exception:
+            self._drag_origin = None
+            return False
+
+    def _api_drag_move(self) -> None:
+        origin = self._drag_origin
+        if os.name != "nt" or origin is None:
+            return
+        with contextlib.suppress(Exception):
+            from ctypes import wintypes
+
+            user32, _ = self._configure_win32_sigs()
+            hwnd = self._resolve_webview_hwnd()
+            if not hwnd:
+                return
+            pt = wintypes.POINT()
+            if not user32.GetCursorPos(ctypes.byref(pt)):
+                return
+            sx, sy, wx, wy = origin
+            nx = wx + (int(pt.x) - sx)
+            ny = wy + (int(pt.y) - sy)
+            user32.SetWindowPos(ctypes.c_void_p(hwnd), None, nx, ny, 0, 0, 0x0015)
+
+    def _api_end_drag(self) -> None:
+        self._drag_origin = None
+        if os.name != "nt":
+            return
+        with contextlib.suppress(Exception):
+            from ctypes import wintypes
+
+            user32, _ = self._configure_win32_sigs()
+            pt = wintypes.POINT()
+            if not user32.GetCursorPos(ctypes.byref(pt)):
+                return
+            wa = _get_windows_work_area()
+            if not wa:
+                return
+            lx, ty, ww, wh = wa
+            if int(pt.x) <= lx + 12:
+                self._api_snap_window("left")
+            elif int(pt.x) >= lx + ww - 12:
+                self._api_snap_window("right")
+            elif int(pt.y) <= ty + 8:
+                self._api_snap_window("top")
+
+    def _api_begin_resize(self) -> bool:
+        if os.name != "nt":
+            return False
+        try:
+            from ctypes import wintypes
+
+            user32, _ = self._configure_win32_sigs()
+            hwnd = self._resolve_webview_hwnd()
+            if not hwnd:
+                return False
+            pt = wintypes.POINT()
+            rc = wintypes.RECT()
+            if not user32.GetCursorPos(ctypes.byref(pt)):
+                return False
+            if not user32.GetWindowRect(ctypes.c_void_p(hwnd), ctypes.byref(rc)):
+                return False
+            self._is_workarea_max = False
+            self._resize_origin = (int(pt.x), int(pt.y), int(rc.right - rc.left), int(rc.bottom - rc.top))
+            return True
+        except Exception:
+            self._resize_origin = None
+            return False
+
+    def _api_resize_move(self) -> None:
+        origin = self._resize_origin
+        if os.name != "nt" or origin is None:
+            return
+        with contextlib.suppress(Exception):
+            from ctypes import wintypes
+
+            user32, _ = self._configure_win32_sigs()
+            hwnd = self._resolve_webview_hwnd()
+            if not hwnd:
+                return
+            pt = wintypes.POINT()
+            if not user32.GetCursorPos(ctypes.byref(pt)):
+                return
+            sx, sy, sw, sh = origin
+            nw = max(760, sw + (int(pt.x) - sx))
+            nh = max(520, sh + (int(pt.y) - sy))
+            user32.SetWindowPos(ctypes.c_void_p(hwnd), None, 0, 0, nw, nh, 0x0006)
+            self._apply_window_rounding(hwnd)
+
+    def _api_end_resize(self) -> None:
+        self._resize_origin = None
+        self._sync_native_titlebar()
+
+    def _api_snap_window(self, edge: str) -> None:
+        """Snap frameless window cleanly to left half, right half, or maximized work area."""
+        if os.name != "nt":
+            return
+        wa = _get_windows_work_area()
+        hwnd = self._resolve_webview_hwnd()
+        if not wa or not hwnd:
+            return
+        lx, ty, ww, wh = wa
+        user32, _ = self._configure_win32_sigs()
+        if not self._is_workarea_max:
+            cur = self._api_get_window_rect()
+            if cur["w"] < ww - 20 or cur["h"] < wh - 20:
+                self._restore_rect = (cur["x"], cur["y"], cur["w"], cur["h"])
+        if edge == "left":
+            self._is_workarea_max = False
+            user32.SetWindowPos(ctypes.c_void_p(hwnd), None, lx, ty, ww // 2, wh, 0x0004)
+            self._apply_window_rounding(hwnd)
+        elif edge == "right":
+            self._is_workarea_max = False
+            half = ww // 2
+            user32.SetWindowPos(ctypes.c_void_p(hwnd), None, lx + half, ty, ww - half, wh, 0x0004)
+            self._apply_window_rounding(hwnd)
+        elif edge == "top":
+            self._is_workarea_max = True
+            user32.SetWindowPos(ctypes.c_void_p(hwnd), None, lx, ty, ww, wh, 0x0004)
+            self._apply_window_rounding(hwnd, clear=True)
+
     def _api_toggle_maximize(self) -> None:
         if os.name == "nt":
             with contextlib.suppress(Exception):
+                user32, _ = self._configure_win32_sigs()
                 hwnd = self._resolve_webview_hwnd()
-                if hwnd:
-                    user32 = ctypes.windll.user32
-                    is_zoomed = bool(user32.IsZoomed(ctypes.c_void_p(hwnd)))
-                    user32.ShowWindow(ctypes.c_void_p(hwnd), 9 if is_zoomed else 3)
-                    threading.Timer(0.08, self._sync_native_titlebar).start()
+                wa = _get_windows_work_area()
+                if hwnd and wa:
+                    lx, ty, ww, wh = wa
+                    if self._is_workarea_max or bool(user32.IsZoomed(ctypes.c_void_p(hwnd))):
+                        if bool(user32.IsZoomed(ctypes.c_void_p(hwnd))):
+                            user32.ShowWindow(ctypes.c_void_p(hwnd), 9)
+                        self._is_workarea_max = False
+                        rx, ry, rw, rh = self._restore_rect or (lx + max(40, (ww - 1080) // 2), ty + max(30, (wh - 700) // 2), 1080, 700)
+                        user32.SetWindowPos(ctypes.c_void_p(hwnd), None, rx, ry, rw, rh, 0x0004)
+                        self._apply_window_rounding(hwnd)
+                    else:
+                        cur = self._api_get_window_rect()
+                        self._restore_rect = (cur["x"], cur["y"], cur["w"], cur["h"])
+                        self._is_workarea_max = True
+                        user32.SetWindowPos(ctypes.c_void_p(hwnd), None, lx, ty, ww, wh, 0x0004)
+                        self._apply_window_rounding(hwnd, clear=True)
                     return
         if self._window is not None:
             with contextlib.suppress(Exception):
                 self._window.maximize()
 
     def _api_get_init(self) -> dict[str, Any]:
+        # WebView2 child HWNDs are guaranteed to exist once JS invokes get_init()
+        self._sync_native_titlebar()
         log_hint = str(self._log_file_path) if self._log_file_path else str(self._work_dir / "bot.log")
         return {
             "theme": self._theme_mode,
@@ -2353,15 +2645,17 @@ class _WebViewDesktopApp:
             height=700,
             min_size=(760, 520),
             frameless=True,
+            shadow=False,
             easy_drag=False,
             background_color=bg,
         )
         with contextlib.suppress(Exception):
             self._window.events.resized += self._on_window_resized
             self._window.events.shown += lambda: self._sync_native_titlebar()
+            self._window.events.loaded += lambda: self._sync_native_titlebar()
 
         def _on_shown() -> None:
-            for delay in (0.15, 0.5, 1.2):
+            for delay in (0.15, 0.5, 1.2, 2.5, 4.5):
                 time.sleep(delay)
                 self._sync_native_titlebar()
 
