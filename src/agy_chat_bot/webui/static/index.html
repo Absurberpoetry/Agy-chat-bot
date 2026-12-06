@@ -38,10 +38,10 @@
     --switch-off: rgba(36, 36, 44, 0.92);
     --switch-on: #E4E4E8;
     --switch-thumb-on: #09090B;
-    --text: #ECECEF;
+    --text: #F1F5F9;
     --text-strong: #FFFFFF;
-    --text-2: #A2A2AC;
-    --text-3: #686872;
+    --text-2: #CBD5E1;
+    --text-3: #94A3B8;
     --primary: #ECECEF;
     --primary-fg: #09090B;
     --primary-hover: #FFFFFF;
@@ -89,13 +89,13 @@
     --switch-off: rgba(206, 210, 222, 0.96);
     --switch-on: #14161D;
     --switch-thumb-on: #FFFFFF;
-    --text: #161820;
-    --text-strong: #0B0D12;
-    --text-2: #4E5464;
-    --text-3: #838A9B;
-    --primary: #14161D;
+    --text: #0B0F19;
+    --text-strong: #020617;
+    --text-2: #1E293B;
+    --text-3: #334155;
+    --primary: #0F172A;
     --primary-fg: #FFFFFF;
-    --primary-hover: #282C38;
+    --primary-hover: #1E293B;
     --user-bubble: rgba(235, 238, 246, 0.86);
     --user-bubble-border: rgba(216, 220, 234, 0.9);
     --bot-bubble: rgba(255, 255, 255, 0.86);
@@ -104,9 +104,9 @@
     --shared-border: rgba(214, 218, 230, 0.78);
     --shared-active-bg: rgba(224, 228, 239, 0.92);
     --shared-active-border: rgba(204, 209, 224, 0.84);
-    --ok: #238644;
-    --warn: #A86A12;
-    --err: #C43232;
+    --ok: #15803D;
+    --warn: #B45309;
+    --err: #B91C1C;
     --err-soft: rgba(196, 50, 50, 0.09);
     --err-border: rgba(196, 50, 50, 0.22);
   }
@@ -3556,6 +3556,101 @@
     border-bottom: 1px solid var(--border);
     border-radius: 0;
     padding: 4px 2px;
+  }
+
+  /* ===== Global Crisp Typography & High-Contrast Legibility Upgrade ===== */
+  :root { --topbar-h: 54px; }
+  body {
+    font-size: 15px;
+    font-weight: 500;
+    line-height: 1.58;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  input, select, textarea, button {
+    font-size: 14px;
+    font-weight: 500;
+  }
+  button.sm {
+    font-size: 13px !important;
+    font-weight: 600 !important;
+    color: var(--text-strong);
+  }
+  .brand-title { font-size: 16.5px; font-weight: 700; }
+  .top-tab {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--text-2);
+    padding: 6px 15px;
+  }
+  .top-tab.active { font-weight: 700; color: var(--text-strong); }
+
+  /* Workbench Token & Quota Telemetry */
+  .wb-usage-title { font-size: 15px; font-weight: 700; color: var(--text-strong); }
+  .wb-usage-pill { font-size: 13.5px; font-weight: 600; color: var(--text-2); max-width: 320px; }
+  .wb-quota-top { font-size: 13.5px; font-weight: 600; color: var(--text-2); }
+  .wb-quota-acct { font-size: 13.5px; font-weight: 700; color: var(--text-strong); }
+  .wb-quota-grp-hd { font-size: 13.5px; font-weight: 700; color: var(--text-strong); }
+  .wb-quota-row { font-size: 13.5px; font-weight: 600; color: var(--text); gap: 8px; }
+  .wb-quota-lbl { width: 28px; color: var(--text-2); font-weight: 700; }
+  .wb-quota-track { height: 6px; border-radius: 3px; }
+  .wb-quota-pct { font-size: 13.5px; font-weight: 700; min-width: 52px; color: var(--text-strong); }
+  .wb-quota-rst { font-size: 12.5px; font-weight: 600; color: var(--text-2); min-width: 74px; }
+  .wb-usage-grid { gap: 12px 18px; padding: 4px 0; }
+  .wb-u-k { font-size: 13px; font-weight: 600; color: var(--text-2); line-height: 1.35; }
+  .wb-u-v { font-size: 19px; font-weight: 700; color: var(--text-strong); line-height: 1.3; }
+  .wb-u-sub { font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+  .wb-usage-foot { font-size: 13px; font-weight: 600; color: var(--text-2); }
+  .sc-badge { font-size: 12.5px; font-weight: 700; padding: 1px 6px; }
+
+  /* Workbench Log Stream */
+  .term-title { font-size: 15.5px; font-weight: 700; color: var(--text-strong); }
+  .term-uptime { font-size: 13.5px; font-weight: 600; color: var(--text-2); }
+  .term-pill { font-size: 14px; font-weight: 600; color: var(--text-2); padding: 4px 10px; }
+  .term-pill.active { font-weight: 700; color: var(--text-strong); }
+  .term-search { font-size: 13.5px !important; font-weight: 600 !important; color: var(--text-strong) !important; width: 136px !important; }
+  .term-search::placeholder { color: var(--text-3); opacity: 1; }
+  .term-meta { font-size: 13px; font-weight: 600; color: var(--text-2); }
+  .log-viewport { font-size: 14px; line-height: 1.7; font-weight: 500; color: var(--text); }
+  .log-row { grid-template-columns: 78px 50px 1fr; gap: 10px; padding: 3.5px 8px; }
+  .log-ts { color: var(--text-2); font-weight: 600; }
+  .log-lvl { font-size: 12.5px; font-weight: 700; }
+  .log-lvl.INFO { color: var(--text-2); }
+  .log-msg { color: var(--text-strong); font-weight: 500; }
+  .log-tag { font-size: 12px; font-weight: 700; padding: 0 6px; }
+  .log-more-bar { font-size: 13px; font-weight: 600; color: var(--text-2); }
+
+  /* Crisp Light-Mode Tag & Text Contrast Over 3D Polyhedra Canvas */
+  [data-theme="light"] .log-tag-tool { color: #0369a1; background: rgba(2, 132, 199, 0.12); border-color: rgba(2, 132, 199, 0.32); }
+  [data-theme="light"] .log-tag-subagent { color: #7e22ce; background: rgba(147, 51, 234, 0.12); border-color: rgba(147, 51, 234, 0.30); }
+  [data-theme="light"] .log-tag-mcp { color: #047857; background: rgba(5, 150, 105, 0.12); border-color: rgba(5, 150, 105, 0.30); }
+  [data-theme="light"] .log-tag-plugin { color: #b45309; background: rgba(217, 119, 6, 0.14); border-color: rgba(217, 119, 6, 0.34); }
+  [data-theme="light"] .sc-badge.private { color: #047857; background: rgba(5, 150, 105, 0.14); }
+  [data-theme="light"] .sc-badge.group { color: #0369a1; background: rgba(2, 132, 199, 0.14); }
+  [data-theme="light"] .wb-usage-panel,
+  [data-theme="light"] .term-hd,
+  [data-theme="light"] .term-subbar,
+  [data-theme="light"] .log-viewport {
+    text-shadow: 0 0 8px rgba(255, 255, 255, 0.92), 0 0 3px rgba(255, 255, 255, 0.96);
+  }
+  [data-theme="light"] ::placeholder { color: #475569; opacity: 1; }
+
+  /* Settings, Studio, Modals & Usage Modal Readability */
+  .settings-tab { font-size: 14px; font-weight: 600; color: var(--text-2); }
+  .settings-tab.active { font-weight: 700; color: var(--text-strong); }
+  .field label, .cfg-label { font-size: 13.5px; font-weight: 600; color: var(--text-strong); }
+  .field .hint, .cfg-hint, .sub-note { font-size: 12.5px; font-weight: 500; color: var(--text-2); }
+  #usageModal .usage-card-title { font-size: 14.5px; }
+  #usageModal .cal-weekdays { font-size: 12px; color: var(--text-2); }
+  #usageModal .cal-day { font-size: 12px; }
+  #usageModal .cal-val { font-size: 10.5px; }
+  #usageModal .usage-req-table { font-size: 13px; }
+  #usageModal .usage-req-table th { font-size: 12px; color: var(--text-2); font-weight: 700; }
+  #usageModal .u-kpi-k { font-size: 12.5px; color: var(--text-2); font-weight: 600; }
+  #usageModal .u-kpi-v { font-size: 18px; }
+  @media (max-width: 720px) {
+    .log-row { grid-template-columns: 64px 44px 1fr; gap: 6px; }
+    .wb-u-v { font-size: 16.5px; }
   }
 </style>
 </head>
