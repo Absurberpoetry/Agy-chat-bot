@@ -14,6 +14,7 @@ import subprocess
 import threading
 import time
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Callable
 
@@ -77,6 +78,120 @@ def _short_quota_group_label(name: str) -> str:
         return "GPT"
     cleaned = re.sub(r"\s+MODELS$", "", (name or "").strip(), flags=re.IGNORECASE).strip()
     return cleaned.title() if cleaned else "Models"
+
+
+def _format_reset_duration_text(reset_seconds: int) -> str:
+    if reset_seconds <= 0:
+        return "Quota available"
+    days, rem = divmod(reset_seconds, 86400)
+    hours, rem = divmod(rem, 3600)
+    mins = max(1, rem // 60)
+    parts: list[str] = []
+    if days > 0:
+        parts.append(f"{days}d")
+    if hours > 0:
+        parts.append(f"{hours}h")
+    if days == 0 and mins > 0:
+        parts.append(f"{mins}m")
+    return "Refreshes in " + " ".join(parts)
+
+
+def parse_agy_usage_json_output(raw_stdout: str, *, now_ts: float | None = None) -> dict[str, Any] | None:
+    """Parse lightweight non-interactive `agy usage --json` output into the standard quota payload.
+
+    Returns None if the output is not a valid `agy usage --json` payload (so caller can fall back to PTY).
+    """
+    text = (raw_stdout or "").strip()
+    if not text:
+        return None
+    # Strip any leading/trailing noise lines around the JSON object
+    start = text.find("{")
+    end = text.rfind("}")
+    if start < 0 or end <= start:
+        return None
+    try:
+        payload = json.loads(text[start : end + 1])
+    except Exception:
+        return None
+    if not isinstance(payload, dict):
+        return None
+
+    cmd_data = ((payload.get("command") or {}).get("data")) if isinstance(payload.get("command"), dict) else None
+    raw_groups = (cmd_data or {}).get("groups") if isinstance(cmd_data, dict) else None
+    if not isinstance(raw_groups, list):
+        return None
+
+    now = time.time() if now_ts is None else float(now_ts)
+    groups: list[dict[str, Any]] = []
+    for g in raw_groups:
+        if not isinstance(g, dict):
+            continue
+        g_name = str(g.get("name") or "MODELS").strip()
+        desc = str(g.get("description") or "").strip()
+        models_txt = desc.split(":", 1)[1].strip() if ":" in desc else desc
+        item: dict[str, Any] = {
+            "name": g_name.upper(),
+            "label": _short_quota_group_label(g_name),
+            "models": models_txt,
+            "weekly": None,
+            "five_hour": None,
+        }
+        for b in g.get("buckets") or []:
+            if not isinstance(b, dict):
+                continue
+            win = str(b.get("window") or "").lower()
+            bid = str(b.get("id") or "").lower()
+            if win == "weekly" or "weekly" in bid:
+                slot = "weekly"
+            elif win == "5h" or "5h" in bid:
+                slot = "five_hour"
+            else:
+                continue
+
+            rem_frac = b.get("remaining_fraction")
+            if not isinstance(rem_frac, (int, float)):
+                continue
+            rem_pct = round(max(0.0, min(100.0, float(rem_frac) * 100.0)), 2)
+
+            reset_iso = str(b.get("reset_time") or "").strip()
+            reset_at = 0.0
+            reset_seconds = 0
+            if reset_iso and not reset_iso.startswith("1970-01-01"):
+                try:
+                    dt = datetime.fromisoformat(reset_iso.replace("Z", "+00:00"))
+                    if dt.tzinfo is None:
+                        dt = dt.replace(tzinfo=timezone.utc)
+                    reset_at = round(dt.timestamp(), 1)
+                    reset_seconds = max(0, int(reset_at - now))
+                except Exception:
+                    reset_at = 0.0
+                    reset_seconds = 0
+
+            available = rem_pct > 0.0
+            status_text = (
+                _format_reset_duration_text(reset_seconds)
+                if reset_seconds > 0
+                else ("Quota available" if available else "Quota exhausted")
+            )
+            item[slot] = {
+                "remaining_pct": rem_pct,
+                "status_text": status_text,
+                "reset_seconds": reset_seconds,
+                "reset_at": reset_at,
+                "available": available,
+            }
+
+        if item["weekly"] is not None or item["five_hour"] is not None:
+            groups.append(item)
+
+    return {
+        "ok": bool(groups),
+        "signed_in": bool(groups),
+        "account": "",
+        "groups": groups,
+        "error": "" if groups else "未读取到模型额度分组",
+        "source": "cli_usage_json",
+    }
 
 
 def parse_agy_quota_output(raw_text: str) -> dict[str, Any]:
@@ -1069,8 +1184,78 @@ class AgyCliManager:
         )
         return session
 
+    async def _fetch_quota_via_usage_json(
+        self,
+        cmd: list[str],
+        *,
+        cwd: Path,
+        env: dict[str, str],
+    ) -> dict[str, Any] | None:
+        """Run lightweight windowless one-shot `agy usage --json` and exit immediately.
+
+        Returns a structured quota dict on success or definitive sign-in failure;
+        returns None if the CLI binary does not support `usage --json` (caller falls back to PTY).
+        """
+        full_cmd = [*cmd, "usage", "--json"]
+        kwargs: dict[str, Any] = {
+            "cwd": str(cwd),
+            "env": env,
+            "stdin": subprocess.DEVNULL,
+            "stdout": subprocess.PIPE,
+            "stderr": subprocess.PIPE,
+        }
+        if os.name == "nt":
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+
+        proc: asyncio.subprocess.Process | None = None
+        try:
+            proc = await asyncio.create_subprocess_exec(*full_cmd, **kwargs)
+            stdout_b, stderr_b = await asyncio.wait_for(proc.communicate(), timeout=15.0)
+        except asyncio.TimeoutError:
+            if proc is not None and proc.returncode is None:
+                with contextlib.suppress(Exception):
+                    proc.kill()
+                with contextlib.suppress(Exception):
+                    await asyncio.wait_for(proc.wait(), timeout=2.0)
+            logger.warning("agy usage --json 超时，准备回退")
+            return None
+        except Exception as exc:
+            logger.debug("agy usage --json 启动失败: %s", exc)
+            return None
+        finally:
+            if proc is not None and proc.returncode is None:
+                with contextlib.suppress(Exception):
+                    proc.kill()
+
+        stdout_txt = (stdout_b or b"").decode("utf-8", errors="replace")
+        stderr_txt = (stderr_b or b"").decode("utf-8", errors="replace")
+        combined_low = (stdout_txt + "\n" + stderr_txt).lower()
+
+        # Definitive unauthenticated state: return immediately without spawning heavy PTY
+        if "please sign in" in combined_low or "currently not signed in" in combined_low or "not signed in" in combined_low:
+            return {
+                "ok": False,
+                "signed_in": False,
+                "account": "",
+                "groups": [],
+                "error": "Agy CLI 尚未登录账号，请前往「Agy CLI」终端完成登录",
+                "source": "cli_usage_json",
+            }
+
+        # Older CLI without `usage` subcommand -> let caller fall back cleanly
+        if proc.returncode != 0 and ("unknown command" in combined_low or "flag provided but not defined" in combined_low):
+            return None
+
+        parsed = parse_agy_usage_json_output(stdout_txt)
+        if parsed is not None:
+            return parsed
+        return None
+
     async def fetch_account_quota(self, *, force_refresh: bool = False) -> dict[str, Any]:
-        """Query the logged-in agy account's remaining model quotas & reset countdowns via `/usage` PTY."""
+        """Query the logged-in agy account's remaining model quotas & reset countdowns.
+
+        Prefers windowless one-shot `agy usage --json` (exits immediately); falls back to `/usage` PTY on legacy CLI.
+        """
         now_mono = time.monotonic()
         if not force_refresh and self._quota_cache is not None:
             cached_mono, cached_data = self._quota_cache
@@ -1091,6 +1276,16 @@ class AgyCliManager:
 
             env = self._build_cli_env(use_proxy=True, remote_login=False)
             cwd = self.resolve_cwd("workspace")
+
+            # Fast path: windowless one-shot `agy usage --json` (exits immediately, ~1-2s)
+            fast_res = await self._fetch_quota_via_usage_json(cmd, cwd=cwd, env=env)
+            if fast_res is not None:
+                fast_res["fetched_at"] = time.time()
+                fast_res["cached"] = False
+                if fast_res.get("ok"):
+                    self._quota_cache = (time.monotonic(), fast_res)
+                return fast_res
+
             loop = asyncio.get_running_loop()
             chunks: list[str] = []
             ready_ev = asyncio.Event()
