@@ -1197,15 +1197,24 @@ class AgyCliManager:
         returns None if the CLI binary does not support `usage --json` (caller falls back to PTY).
         """
         full_cmd = [*cmd, "usage", "--json"]
+        run_env = dict(env)
+        run_env["TOKEN_USAGE_SKIP_QUOTA"] = "1"
         kwargs: dict[str, Any] = {
             "cwd": str(cwd),
-            "env": env,
+            "env": run_env,
             "stdin": subprocess.DEVNULL,
             "stdout": subprocess.PIPE,
             "stderr": subprocess.PIPE,
         }
         if os.name == "nt":
-            kwargs["creationflags"] = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
+            # Use a hidden console (SW_HIDE + CREATE_NEW_CONSOLE) instead of CREATE_NO_WINDOW
+            # so any child MCP/helper processes spawned by agy.exe inherit the hidden console
+            # and never flash a visible black conhost window on desktop.
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
+            si.wShowWindow = 0  # SW_HIDE
+            kwargs["startupinfo"] = si
+            kwargs["creationflags"] = getattr(subprocess, "CREATE_NEW_CONSOLE", 0x00000010)
 
         proc: asyncio.subprocess.Process | None = None
         try:
