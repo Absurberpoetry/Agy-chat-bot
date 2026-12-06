@@ -481,6 +481,7 @@ class AgyRunner(BaseAgentRunner):
         self._data_dir.mkdir(parents=True, exist_ok=True)
         self._subagent_workspace_dir.mkdir(parents=True, exist_ok=True)
         self._sessions_file = self._data_dir / "sessions.json"
+        self._epoch_cursors_file = self._data_dir / "epoch_cursors.json"
         self._judge_schema_file = self._data_dir / "judge_schema.json"
         self._judge_schema_file.write_text(
             json.dumps(_JUDGE_SCHEMA, ensure_ascii=False, indent=2),
@@ -489,7 +490,7 @@ class AgyRunner(BaseAgentRunner):
 
         self._saved_conversations: dict[str, str] = self._load_sessions()
         self._warm_pool: OrderedDict[str, _SessionProcess] = OrderedDict()
-        self._epoch_cursors: dict[str, _EpochCursor] = {}
+        self._epoch_cursors: dict[str, _EpochCursor] = self._load_epoch_cursors()
         self._pool_lock = asyncio.Lock()
         self._semaphore = asyncio.Semaphore(max(1, rate_limit_config.max_concurrent_requests))
         self._subagent_semaphore = asyncio.Semaphore(max(1, agy_config.subagent_max_concurrent))
@@ -523,6 +524,59 @@ class AgyRunner(BaseAgentRunner):
         try:
             tmp.write_text(json.dumps(self._saved_conversations, ensure_ascii=False, indent=2), encoding="utf-8")
             os.replace(tmp, self._sessions_file)
+        finally:
+            with contextlib.suppress(OSError):
+                tmp.unlink(missing_ok=True)
+
+    def _load_epoch_cursors(self) -> dict[str, _EpochCursor]:
+        if not self._cfg.resume_on_restart or not self._epoch_cursors_file.exists():
+            return {}
+        try:
+            data = json.loads(self._epoch_cursors_file.read_text(encoding="utf-8"))
+            if not isinstance(data, dict):
+                return {}
+            out: dict[str, _EpochCursor] = {}
+            for k, v in data.items():
+                if not isinstance(v, dict):
+                    continue
+                cid = str(v.get("conversation_id") or "").strip()
+                wmin = int(v.get("window_min_seq", -1))
+                lseq = int(v.get("last_sent_seq", 0))
+                if not cid or wmin < 0 or lseq <= 0:
+                    continue
+                sseqs = {int(x) for x in (v.get("self_reply_seqs") or []) if int(x) > 0}
+                out[str(k)] = _EpochCursor(
+                    conversation_id=cid,
+                    window_min_seq=wmin,
+                    last_sent_seq=lseq,
+                    self_reply_seqs=sseqs,
+                )
+            if out:
+                logger.info("已恢复 %d 个持久化增量缓存会话游标，重启后可继续复用云端会话", len(out))
+            return out
+        except Exception as exc:
+            logger.warning("读取增量会话游标 %s 失败: %s", self._epoch_cursors_file, exc)
+            return {}
+
+    def _save_epoch_cursors(self) -> None:
+        if not self._cfg.resume_on_restart:
+            return
+        payload = {
+            k: {
+                "conversation_id": cur.conversation_id,
+                "window_min_seq": cur.window_min_seq,
+                "last_sent_seq": cur.last_sent_seq,
+                "self_reply_seqs": sorted(cur.self_reply_seqs),
+            }
+            for k, cur in self._epoch_cursors.items()
+            if cur.conversation_id and cur.window_min_seq >= 0 and cur.last_sent_seq > 0
+        }
+        tmp = self._epoch_cursors_file.with_name(f".{self._epoch_cursors_file.name}.{uuid.uuid4().hex[:8]}.tmp")
+        try:
+            tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(tmp, self._epoch_cursors_file)
+        except Exception as exc:
+            logger.debug("保存增量会话游标失败: %s", exc)
         finally:
             with contextlib.suppress(OSError):
                 tmp.unlink(missing_ok=True)
@@ -902,6 +956,7 @@ class AgyRunner(BaseAgentRunner):
                 cur.last_sent_seq = db_seq
             else:
                 cur.self_reply_seqs.add(db_seq)
+            self._save_epoch_cursors()
 
     def _snapshot_epoch_cursor(self, sp: _SessionProcess) -> None:
         if sp.conversation_id and sp.window_min_seq >= 0 and sp.last_sent_seq > 0:
@@ -911,6 +966,7 @@ class AgyRunner(BaseAgentRunner):
                 last_sent_seq=sp.last_sent_seq,
                 self_reply_seqs=set(sp.self_reply_seqs),
             )
+            self._save_epoch_cursors()
 
     async def _get_or_create_session(
         self,
@@ -936,17 +992,20 @@ class AgyRunner(BaseAgentRunner):
             if (profile is not None and profile.max_turns > 0)
             else self._cfg.max_turns_per_session
         )
-        max_turns = max(base_max_turns, 500) if window_min_seq is not None else base_max_turns
+        # 0 = unlimited turns per warm session (never recycle by turn count)
         to_close: list[_SessionProcess] = []
         inherited_cursor: _EpochCursor | None = None
         async with self._pool_lock:
             existing = self._warm_pool.get(session_key)
             if existing is not None:
-                eff_max_turns = (
-                    max(base_max_turns, 500)
-                    if (window_min_seq is not None or existing.window_min_seq >= 0)
-                    else base_max_turns
-                )
+                eff_max_turns: int | None
+                if base_max_turns <= 0:
+                    eff_max_turns = None
+                elif window_min_seq is not None or existing.window_min_seq >= 0:
+                    eff_max_turns = max(base_max_turns, 500)
+                else:
+                    eff_max_turns = base_max_turns
+                turns_within_limit = (eff_max_turns is None) or (existing.num_turns < eff_max_turns)
                 epoch_matches = (
                     (existing.window_min_seq == window_min_seq and (existing.num_turns > 0 or existing.resumed_from_same_epoch))
                     if window_min_seq is not None
@@ -954,7 +1013,7 @@ class AgyRunner(BaseAgentRunner):
                 )
                 if (
                     existing.proc.returncode is None
-                    and existing.num_turns < eff_max_turns
+                    and turns_within_limit
                     and existing.config_sig == sig
                     and epoch_matches
                 ):
@@ -966,7 +1025,7 @@ class AgyRunner(BaseAgentRunner):
                     allow_resume
                     and window_min_seq is not None
                     and epoch_matches
-                    and existing.num_turns < eff_max_turns
+                    and turns_within_limit
                     and existing.conversation_id
                     and existing.last_sent_seq > 0
                 )
@@ -974,11 +1033,12 @@ class AgyRunner(BaseAgentRunner):
                     self._snapshot_epoch_cursor(existing)
                     inherited_cursor = self._epoch_cursors.get(session_key)
                 else:
-                    self._epoch_cursors.pop(session_key, None)
+                    if self._epoch_cursors.pop(session_key, None) is not None:
+                        self._save_epoch_cursors()
 
                 self._warm_pool.pop(session_key, None)
                 to_close.append(existing)
-                if (window_min_seq is not None and not can_inherit_same_epoch) or existing.num_turns >= eff_max_turns:
+                if (window_min_seq is not None and not can_inherit_same_epoch) or not turns_within_limit:
                     self._saved_conversations.pop(session_key, None)
                     self._save_sessions()
             elif allow_resume and window_min_seq is not None:
@@ -988,16 +1048,20 @@ class AgyRunner(BaseAgentRunner):
                         inherited_cursor = cur
                     else:
                         self._epoch_cursors.pop(session_key, None)
+                        self._save_epoch_cursors()
             elif not allow_resume:
-                self._epoch_cursors.pop(session_key, None)
+                if self._epoch_cursors.pop(session_key, None) is not None:
+                    self._save_epoch_cursors()
 
-            while len(self._warm_pool) >= self._cfg.max_warm_processes:
-                idle_key = next((k for k, v in self._warm_pool.items() if not v.lock.locked()), None)
-                if idle_key is None:
-                    break
-                evicted = self._warm_pool.pop(idle_key)
-                self._snapshot_epoch_cursor(evicted)
-                to_close.append(evicted)
+            # max_warm_processes <= 0 means unlimited warm pool (never LRU-evict warm processes)
+            if self._cfg.max_warm_processes > 0:
+                while len(self._warm_pool) >= self._cfg.max_warm_processes:
+                    idle_key = next((k for k, v in self._warm_pool.items() if not v.lock.locked()), None)
+                    if idle_key is None:
+                        break
+                    evicted = self._warm_pool.pop(idle_key)
+                    self._snapshot_epoch_cursor(evicted)
+                    to_close.append(evicted)
 
             # When SQLite active-window context mode is active (`window_min_seq is not None`),
             # reuse `--conversation <id>` ONLY within the SAME compaction epoch (e.g. model/effort
@@ -1063,7 +1127,8 @@ class AgyRunner(BaseAgentRunner):
             elif expected_sp is not None:
                 sp = expected_sp
             if clear_saved:
-                self._epoch_cursors.pop(session_key, None)
+                if self._epoch_cursors.pop(session_key, None) is not None:
+                    self._save_epoch_cursors()
                 if session_key in self._saved_conversations:
                     self._saved_conversations.pop(session_key, None)
                     self._save_sessions()
@@ -2031,6 +2096,8 @@ class AgyRunner(BaseAgentRunner):
                     ]
                     for k in cursor_keys:
                         self._epoch_cursors.pop(k, None)
+                    if cursor_keys:
+                        self._save_epoch_cursors()
                     saved_keys = [
                         k for k in list(self._saved_conversations.keys())
                         if k == session_key or k.startswith(sub_prefix)
@@ -2049,6 +2116,7 @@ class AgyRunner(BaseAgentRunner):
             self._warm_pool.clear()
             if clear_saved:
                 self._epoch_cursors.clear()
+                self._save_epoch_cursors()
                 count = max(len(items), len(self._saved_conversations))
                 self._saved_conversations.clear()
                 self._save_sessions()

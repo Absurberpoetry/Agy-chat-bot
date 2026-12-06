@@ -329,8 +329,8 @@ class AgyConfig:
     effort: str = ""
     agent: str = ""
     sandbox: bool = False
-    max_warm_processes: int = 2
-    max_turns_per_session: int = 20
+    max_warm_processes: int = 0  # 0 = unlimited warm process pool (never LRU-evict)
+    max_turns_per_session: int = 0  # 0 = unlimited turns per warm session
     turn_timeout_seconds: float = 90.0
     judge_timeout_seconds: float = 30.0
     resume_on_restart: bool = True
@@ -1041,8 +1041,8 @@ def load_config_from_dict(
         effort=str(ag.get("effort", "")),
         agent=str(ag.get("agent", "")),
         sandbox=bool(ag.get("sandbox", False)),
-        max_warm_processes=max(1, int(ag.get("max_warm_processes", 2))),
-        max_turns_per_session=max(1, int(ag.get("max_turns_per_session", 20))),
+        max_warm_processes=max(0, int(ag.get("max_warm_processes", 0))),
+        max_turns_per_session=max(0, int(ag.get("max_turns_per_session", 0))),
         turn_timeout_seconds=float(ag.get("turn_timeout_seconds", 90.0)),
         judge_timeout_seconds=float(ag.get("judge_timeout_seconds", 30.0)),
         resume_on_restart=bool(ag.get("resume_on_restart", True)),

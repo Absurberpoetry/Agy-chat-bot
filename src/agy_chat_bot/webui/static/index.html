@@ -4324,8 +4324,8 @@
                 <div class="cfg-k"><div class="cfg-title">超时与暖进程池</div><div class="cfg-desc">控制单轮对话超时秒数、后台常驻保活会话进程数，以及单会话累计最大轮数</div></div>
                 <div class="cfg-v triple">
                   <div class="inline-field"><span>对话超时(秒)</span><input id="cfg_turn_timeout" type="number"></div>
-                  <div class="inline-field"><span>暖进程数</span><input id="cfg_max_warm" type="number"></div>
-                  <div class="inline-field"><span>最大轮数</span><input id="cfg_max_turns" type="number"></div>
+                  <div class="inline-field"><span>暖进程数 (0=无限)</span><input id="cfg_max_warm" type="number" min="0" placeholder="0=无限"></div>
+                  <div class="inline-field"><span>最大轮数 (0=无限)</span><input id="cfg_max_turns" type="number" min="0" placeholder="0=无限"></div>
                 </div>
               </div>
               <div class="cfg-row" data-rel-key="rl_cooldown">
@@ -10112,8 +10112,8 @@ async function loadConfig() {
     document.getElementById('cfg_workspace_dir').value = data.agy?.workspace_dir || './bot_workspace';
     document.getElementById('cfg_data_dir').value = data.agy?.data_dir || './data';
     document.getElementById('cfg_turn_timeout').value = data.agy?.turn_timeout_seconds ?? 90;
-    document.getElementById('cfg_max_warm').value = data.agy?.max_warm_processes ?? 2;
-    document.getElementById('cfg_max_turns').value = data.agy?.max_turns_per_session ?? 20;
+    document.getElementById('cfg_max_warm').value = data.agy?.max_warm_processes ?? 0;
+    document.getElementById('cfg_max_turns').value = data.agy?.max_turns_per_session ?? 0;
     document.getElementById('cfg_rl_cooldown').value = data.agy?.rate_limit_cooldown_seconds ?? 180;
     document.getElementById('cfg_fatal_pause').value = data.agy?.fatal_error_pause_seconds ?? 3600;
     document.getElementById('cfg_sandbox').checked = !!data.agy?.sandbox;
