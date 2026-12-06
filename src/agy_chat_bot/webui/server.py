@@ -174,6 +174,8 @@ class WebUIServer:
     def _build_web_app(self) -> web.Application:
         app = web.Application(client_max_size=4 * 1024 * 1024)
         app.router.add_get("/", self._handle_index)
+        app.router.add_get("/favicon.svg", self._handle_favicon)
+        app.router.add_get("/favicon.ico", self._handle_favicon)
         app.router.add_get("/api/auth/me", self._handle_auth_me)
         app.router.add_post("/api/auth/login", self._handle_auth_login)
         app.router.add_post("/api/auth/logout", self._handle_auth_logout)
@@ -307,6 +309,17 @@ class WebUIServer:
             text=index_file.read_text(encoding="utf-8"),
             content_type="text/html",
             charset="utf-8",
+        )
+
+    async def _handle_favicon(self, request: web.Request) -> web.StreamResponse:
+        fav_file = _STATIC_DIR / "favicon.svg"
+        if not fav_file.exists():
+            return web.Response(status=404)
+        return web.Response(
+            text=fav_file.read_text(encoding="utf-8"),
+            content_type="image/svg+xml",
+            charset="utf-8",
+            headers={"Cache-Control": "public, max-age=86400"},
         )
 
     async def _handle_auth_me(self, request: web.Request) -> web.Response:
