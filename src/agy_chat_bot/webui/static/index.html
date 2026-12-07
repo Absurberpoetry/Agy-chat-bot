@@ -551,7 +551,7 @@
     display: none;
     width: 382px; flex-shrink: 0;
     position: sticky; top: 0;
-    max-height: calc(100vh - 94px); overflow-y: auto;
+    max-height: calc(100vh - 94px); overflow: hidden;
     background: var(--glass-2);
     backdrop-filter: blur(26px) saturate(145%);
     -webkit-backdrop-filter: blur(26px) saturate(145%);
@@ -577,7 +577,12 @@
   }
   .mi-hd h4 { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--text-strong); }
   .mi-sub { font-size: 11.5px; color: var(--text-3); margin-top: 2px; }
-  .mi-body { padding: 14px 16px; display: flex; flex-direction: column; gap: 14px; }
+  .mi-body {
+    padding: 14px 16px 20px;
+    display: flex; flex-direction: column; gap: 14px;
+    flex: 1; min-height: 0;
+    overflow-y: auto; overscroll-behavior: contain;
+  }
   .mi-sec { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
   .mi-sec:first-child { padding-top: 0; border-top: none; }
   .mi-sec-title { font-size: 12px; font-weight: 700; color: var(--text-2); display: flex; align-items: center; justify-content: space-between; }
@@ -835,7 +840,7 @@
     display: none;
     width: 428px; flex-shrink: 0;
     position: sticky; top: 0;
-    max-height: calc(100vh - 94px); overflow-y: auto;
+    max-height: calc(100vh - 94px); overflow: hidden;
     background: var(--glass-2);
     backdrop-filter: blur(26px) saturate(145%);
     -webkit-backdrop-filter: blur(26px) saturate(145%);
@@ -896,7 +901,7 @@
     flex-shrink: 0;
   }
   .rel-hd h4 { margin: 0; font-size: 13.5px; font-weight: 700; color: var(--text-strong); letter-spacing: .01em; line-height: 1.35; }
-  .rel-body { padding: 12px 13px 16px; display: flex; flex-direction: column; gap: 14px; flex: 1; overflow-y: auto; }
+  .rel-body { padding: 12px 13px 16px; display: flex; flex-direction: column; gap: 14px; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .rel-sec { display: flex; flex-direction: column; gap: 6px; }
   .rel-sec-title {
     font-size: 11px; font-weight: 700; letter-spacing: 0.04em;
