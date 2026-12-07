@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING, Any
 
 from aiohttp import ClientError, ClientSession, ClientTimeout, WSServerHandshakeError, WSMsgType, web
 
+from .. import __version__
 from ..adapters.telegram import normalize_telegram_api_base, probe_telegram_bot
 from ..adapters.weixin_ilink import (
     fetch_weixin_qr_code,
@@ -33,6 +34,7 @@ from ..extensions import open_in_file_manager
 from ..memory_store import chunk_document_text, fetch_embeddings, fetch_rerank_scores
 from ..models import IncomingMessage
 from ..reply_formatter import split_and_clean_reply
+from ..updater import UpdateManager, _MAX_UPLOAD_ZIP_BYTES
 from .cli_pty import AgyCliManager, AgyPtySession, extract_auth_urls
 from .log_buffer import LogRingBufferHandler
 
@@ -85,6 +87,12 @@ class WebUIServer:
         self._sse_tasks: set[asyncio.Task[Any]] = set()
         self._cli_ws_clients: set[web.WebSocketResponse] = set()
         self._cli_manager = AgyCliManager(bot_app)
+        project_root = Path(__file__).resolve().parents[3]
+        self._updater = UpdateManager(
+            project_root=project_root,
+            data_dir=Path(data_dir),
+            proxy_url_getter=lambda: str(getattr(self._bot.config.agy, "proxy", "") or ""),
+        )
         self._load_sessions()
         self._runner: web.AppRunner | None = None
         self._site: web.TCPSite | None = None
@@ -273,6 +281,12 @@ class WebUIServer:
         app.router.add_post("/api/memory/embedding/test", self._handle_memory_test_embedding)
         app.router.add_post("/api/memory/embedding/reindex", self._handle_memory_reindex_embeddings)
         app.router.add_post("/api/memory/rerank/test", self._handle_memory_test_rerank)
+
+        app.router.add_get("/api/update/status", self._handle_update_status)
+        app.router.add_get("/api/update/check", self._handle_update_check)
+        app.router.add_post("/api/update/install", self._handle_update_install)
+        app.router.add_post("/api/update/upload", self._handle_update_upload)
+        app.router.add_post("/api/update/restart", self._handle_update_restart)
         return app
 
     async def start(self) -> None:
@@ -331,6 +345,7 @@ class WebUIServer:
                 "authenticated": authed,
                 "username": self._cfg.username if authed else "",
                 "session_ttl_days": round(_SESSION_TTL_SECONDS / 86400, 1),
+                "version": __version__,
             }
         )
         # Keep browser cookie Max-Age refreshed on active visits
@@ -2395,3 +2410,69 @@ class WebUIServer:
             )
         except Exception as exc:
             return web.json_response({"ok": False, "error": str(exc)})
+
+    async def _handle_update_status(self, request: web.Request) -> web.Response:
+        self._require_auth(request)
+        return web.json_response({"ok": True, "status": self._updater.get_status()})
+
+    async def _handle_update_check(self, request: web.Request) -> web.Response:
+        self._require_auth(request)
+        force = str(request.query.get("force") or "").strip().lower() in ("1", "true", "yes")
+        st = await asyncio.to_thread(self._updater.check_for_updates, force=force)
+        return web.json_response({"ok": not bool(st.get("error")), "status": st})
+
+    async def _handle_update_install(self, request: web.Request) -> web.Response:
+        self._require_auth(request)
+        force_reinstall = False
+        if request.can_read_body:
+            try:
+                body = await _read_json_dict(request)
+                force_reinstall = bool(body.get("force_reinstall", False))
+            except ValueError:
+                pass
+        res = await asyncio.to_thread(self._updater.start_download_and_apply, force_reinstall=force_reinstall)
+        status_code = 200 if res.get("ok") else 400
+        return web.json_response(res, status=status_code)
+
+    async def _handle_update_upload(self, request: web.Request) -> web.Response:
+        self._require_auth(request)
+        cur = self._updater.get_status()
+        if cur.get("phase") in ("downloading", "applying", "restarting"):
+            return web.json_response({"ok": False, "error": "已有更新任务正在进行中"}, status=409)
+
+        raw_name = str(request.headers.get("X-Filename") or "local_update.zip").strip()
+        safe_name = "".join(ch for ch in Path(raw_name).name if ch.isalnum() or ch in "._-") or "local_update.zip"
+        if not safe_name.lower().endswith(".zip"):
+            return web.json_response({"ok": False, "error": "仅支持上传 .zip 格式的更新包"}, status=400)
+
+        upload_dir = self._updater._updates_dir() / "uploads"
+        upload_dir.mkdir(parents=True, exist_ok=True)
+        dest_zip = upload_dir / f"{int(time.time())}_{safe_name}"
+
+        total = 0
+        try:
+            with dest_zip.open("wb") as fh:
+                async for chunk in request.content.iter_chunked(64 * 1024):
+                    if not chunk:
+                        continue
+                    total += len(chunk)
+                    if total > _MAX_UPLOAD_ZIP_BYTES:
+                        raise ValueError("上传的更新包超过 120 MB 大小限制")
+                    fh.write(chunk)
+            if total == 0:
+                raise ValueError("上传文件为空")
+            res = await asyncio.to_thread(self._updater.apply_local_zip, dest_zip, target_version="")
+            return web.json_response({"ok": True, "result": res, "status": self._updater.get_status()})
+        except Exception as exc:
+            dest_zip.unlink(missing_ok=True)
+            self._updater._set_state(phase="error", error=str(exc), message=str(exc))
+            return web.json_response(
+                {"ok": False, "error": str(exc), "status": self._updater.get_status()},
+                status=400,
+            )
+
+    async def _handle_update_restart(self, request: web.Request) -> web.Response:
+        self._require_auth(request)
+        on_shutdown = getattr(self._bot, "request_shutdown", None)
+        res = self._updater.schedule_restart(on_shutdown=on_shutdown, delay_seconds=0.45)
+        return web.json_response(res)

@@ -3652,6 +3652,119 @@
     .log-row { grid-template-columns: 64px 44px 1fr; gap: 6px; }
     .wb-u-v { font-size: 16.5px; }
   }
+  .top-act {
+    position: relative;
+  }
+  .update-dot {
+    position: absolute;
+    top: 5px;
+    right: 5px;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #10B981;
+    box-shadow: 0 0 0 2px var(--bg);
+    display: none;
+  }
+  .update-dot.on { display: block; }
+  .upd-modal-box {
+    max-width: 600px;
+    width: min(94vw, 600px);
+    max-height: 86vh;
+    display: flex;
+    flex-direction: column;
+  }
+  .upd-body {
+    padding: 16px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+    overflow: auto;
+  }
+  .upd-ver-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+  }
+  .upd-ver-card {
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface-2, rgba(128,128,128,0.06));
+  }
+  .upd-ver-label {
+    font-size: 12.5px;
+    color: var(--text-3);
+    margin-bottom: 4px;
+  }
+  .upd-ver-val {
+    font-size: 17px;
+    font-weight: 700;
+    color: var(--text-strong);
+    font-family: var(--mono);
+  }
+  .upd-safe-box {
+    padding: 11px 13px;
+    border-radius: 10px;
+    border: 1px solid rgba(16, 185, 129, 0.35);
+    background: rgba(16, 185, 129, 0.08);
+    font-size: 13.5px;
+    line-height: 1.6;
+    color: var(--text);
+  }
+  .upd-notes {
+    padding: 12px 14px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    background: var(--surface-2, rgba(128,128,128,0.05));
+    font-size: 13.5px;
+    line-height: 1.65;
+    color: var(--text);
+    max-height: 210px;
+    overflow: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .upd-prog-wrap {
+    display: none;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .upd-prog-wrap.on { display: flex; }
+  .upd-prog-track {
+    height: 8px;
+    border-radius: 999px;
+    background: var(--border);
+    overflow: hidden;
+  }
+  .upd-prog-bar {
+    height: 100%;
+    width: 0%;
+    border-radius: 999px;
+    background: linear-gradient(90deg, #10B981, #3B82F6);
+    transition: width 0.25s ease;
+  }
+  .upd-status-text {
+    font-size: 13.5px;
+    color: var(--text-2);
+    line-height: 1.5;
+  }
+  .upd-status-text.err { color: var(--err, #DC2626); }
+  .upd-status-text.ok { color: var(--ok, #059669); font-weight: 600; }
+  .upd-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    justify-content: space-between;
+    padding-top: 4px;
+  }
+  .upd-actions-left, .upd-actions-right {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+  }
 </style>
 </head>
 <body>
@@ -3944,6 +4057,59 @@
   </div>
 </div>
 
+<!-- App Update Modal -->
+<div id="updateModal" class="modal-bg" onclick="if(event.target===this)closeUpdateModal()">
+  <div class="modal-box upd-modal-box">
+    <div class="cfg-pane-hd">
+      <h3>软件更新 · Agy Chat Bot</h3>
+      <button class="sm" onclick="closeUpdateModal()">关闭</button>
+    </div>
+    <div class="upd-body">
+      <div class="upd-ver-row">
+        <div class="upd-ver-card">
+          <div class="upd-ver-label">当前本地版本</div>
+          <div class="upd-ver-val" id="updCurVer">-</div>
+        </div>
+        <div class="upd-ver-card">
+          <div class="upd-ver-label">GitHub 最新版本</div>
+          <div class="upd-ver-val" id="updLatestVer">未检查</div>
+        </div>
+      </div>
+
+      <div class="upd-safe-box">
+        <strong>无损覆盖安装保障：</strong>仅更新程序代码与静态资源，<strong>绝不会覆盖或删除</strong>您的
+        <span class="mono">config.json</span>、聊天记录与数据库（<span class="mono">data/</span>）、长期记忆与 RAG、语音音色、人设、已安装插件（<span class="mono">plugins/</span>）、技能（<span class="mono">skills/</span>）及个人工作区，并会在更新前自动备份以便出错回滚。
+      </div>
+
+      <div id="updNotesWrap" style="display:none">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">
+          <span style="font-size:13.5px;font-weight:600;color:var(--text)" id="updReleaseTitle">更新日志</span>
+          <a id="updReleaseLink" href="#" target="_blank" rel="noopener" style="font-size:12.5px;color:var(--accent, #2563EB);text-decoration:none">在 GitHub 查看 ↗</a>
+        </div>
+        <div class="upd-notes" id="updReleaseNotes"></div>
+      </div>
+
+      <div class="upd-prog-wrap" id="updProgWrap">
+        <div class="upd-prog-track"><div class="upd-prog-bar" id="updProgBar"></div></div>
+      </div>
+      <div class="upd-status-text" id="updStatusText">点击「检查更新」获取 GitHub 最新版本，或直接上传本地更新包（.zip）覆盖安装。</div>
+
+      <div class="upd-actions">
+        <div class="upd-actions-left">
+          <button type="button" class="sm" id="updCheckBtn" onclick="checkAppUpdate(true)">检查更新</button>
+          <button type="button" class="sm" id="updLocalBtn" onclick="triggerLocalUpdateZip()">本地安装包 (.zip)</button>
+          <input type="file" id="updZipInput" accept=".zip" style="display:none" onchange="handleLocalUpdateZipSelected(this)">
+        </div>
+        <div class="upd-actions-right">
+          <button type="button" class="primary sm" id="updInstallBtn" style="display:none" onclick="installAppUpdate(false)">下载并安装更新</button>
+          <button type="button" class="sm" id="updReinstallBtn" style="display:none" onclick="installAppUpdate(true)">重新覆盖安装</button>
+          <button type="button" class="primary sm" id="updRestartBtn" style="display:none" onclick="restartAppAfterUpdate()">立即重启应用新版本</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
 <!-- Top Full-Width Borderless Command Bar -->
 <header class="topbar">
   <div class="top-left" id="brandStatus" title="检测连接中...">
@@ -3967,6 +4133,10 @@
   </nav>
 
   <div class="top-right sh-container" id="topActions">
+    <button class="top-act" id="updateBtn" onclick="openUpdateModal()" title="检查与安装版本更新" aria-label="检查更新">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+      <span class="update-dot" id="updateDot"></span>
+    </button>
     <button class="top-act" id="themeToggleBtn" onclick="toggleTheme(event)" title="切换日间/夜间主题" aria-label="切换日间/夜间主题">
       <span class="theme-icon-stage" aria-hidden="true">
         <svg class="ti-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.85" stroke-linecap="round" stroke-linejoin="round">
@@ -15958,6 +16128,7 @@ async function reindexMemoryEmbeddings() {
     if (authed) {
       setSplashStatus('正在加载工作台数据...');
       await initApp();
+      setTimeout(() => { checkAppUpdate(false, true); }, 2500);
     }
     setSplashStatus('准备就绪');
   } catch (e) {
@@ -16055,6 +16226,245 @@ async function testTtsConfig() {
   } catch (e) {
     toast('语音合成失败: ' + (e.message || e), 'err');
   }
+}
+
+/* ================= In-App Zero-Data-Loss Self Updater ================= */
+let _updPollTimer = null;
+let _updState = null;
+
+function _fmtVer(v) {
+  const s = String(v || '').trim();
+  if (!s) return '-';
+  return s.toLowerCase().startsWith('v') ? s : ('v' + s);
+}
+
+function openUpdateModal() {
+  const m = document.getElementById('updateModal');
+  if (!m) return;
+  m.classList.add('open');
+  refreshUpdateStatus().then(() => {
+    if (!_updState || !_updState.checked_at) {
+      checkAppUpdate(false, false);
+    }
+  });
+}
+
+function closeUpdateModal() {
+  const m = document.getElementById('updateModal');
+  if (m) m.classList.remove('open');
+  if (_updPollTimer && (!_updState || !['downloading', 'applying'].includes(_updState.phase))) {
+    clearInterval(_updPollTimer);
+    _updPollTimer = null;
+  }
+}
+
+function renderUpdateState(st) {
+  if (!st) return;
+  _updState = st;
+  const dot = document.getElementById('updateDot');
+  const btn = document.getElementById('updateBtn');
+  if (dot) dot.classList.toggle('on', Boolean(st.has_update || st.restart_required));
+  if (btn) {
+    if (st.restart_required) btn.title = '更新已就绪，点击重启生效';
+    else if (st.has_update && st.latest_release) btn.title = `发现新版本 ${st.latest_release.tag_name}，点击查看更新`;
+    else btn.title = `检查与安装版本更新（当前 ${_fmtVer(st.current_version)}）`;
+  }
+
+  const curEl = document.getElementById('updCurVer');
+  const latestEl = document.getElementById('updLatestVer');
+  const notesWrap = document.getElementById('updNotesWrap');
+  const titleEl = document.getElementById('updReleaseTitle');
+  const linkEl = document.getElementById('updReleaseLink');
+  const notesEl = document.getElementById('updReleaseNotes');
+  const progWrap = document.getElementById('updProgWrap');
+  const progBar = document.getElementById('updProgBar');
+  const statusEl = document.getElementById('updStatusText');
+  const checkBtn = document.getElementById('updCheckBtn');
+  const localBtn = document.getElementById('updLocalBtn');
+  const installBtn = document.getElementById('updInstallBtn');
+  const reinstallBtn = document.getElementById('updReinstallBtn');
+  const restartBtn = document.getElementById('updRestartBtn');
+
+  if (curEl) curEl.textContent = _fmtVer(st.current_version);
+  const rel = st.latest_release;
+  if (latestEl) {
+    if (rel && rel.tag_name) {
+      latestEl.textContent = _fmtVer(rel.tag_name);
+      latestEl.style.color = st.has_update ? '#059669' : 'var(--text-strong)';
+    } else {
+      latestEl.textContent = st.phase === 'checking' ? '检查中...' : '未检查';
+      latestEl.style.color = 'var(--text-3)';
+    }
+  }
+
+  if (notesWrap && rel) {
+    notesWrap.style.display = 'block';
+    const pubDate = rel.published_at ? String(rel.published_at).slice(0, 10) : '';
+    if (titleEl) titleEl.textContent = `${rel.name || rel.tag_name}${pubDate ? ' · ' + pubDate : ''}`;
+    if (linkEl) {
+      linkEl.href = rel.html_url || '#';
+      linkEl.style.display = rel.html_url ? 'inline' : 'none';
+    }
+    if (notesEl) notesEl.textContent = rel.body || '暂无详细更新日志。';
+  } else if (notesWrap) {
+    notesWrap.style.display = 'none';
+  }
+
+  const busy = ['checking', 'downloading', 'applying', 'restarting'].includes(st.phase);
+  if (progWrap && progBar) {
+    const showProg = ['downloading', 'applying', 'ready_restart'].includes(st.phase);
+    progWrap.classList.toggle('on', showProg);
+    progBar.style.width = `${Math.max(0, Math.min(100, Number(st.progress_percent || 0)))}%`;
+  }
+
+  if (statusEl) {
+    statusEl.className = 'upd-status-text' + (st.phase === 'error' ? ' err' : (st.phase === 'ready_restart' ? ' ok' : ''));
+    statusEl.textContent = st.error || st.message || '点击「检查更新」获取最新版本。';
+  }
+
+  if (checkBtn) checkBtn.disabled = busy;
+  if (localBtn) localBtn.disabled = busy;
+  if (installBtn) {
+    installBtn.style.display = (!st.restart_required && st.has_update && rel && rel.download_url) ? 'inline-flex' : 'none';
+    installBtn.disabled = busy;
+  }
+  if (reinstallBtn) {
+    reinstallBtn.style.display = (!st.restart_required && !st.has_update && rel && rel.download_url) ? 'inline-flex' : 'none';
+    reinstallBtn.disabled = busy;
+  }
+  if (restartBtn) {
+    restartBtn.style.display = st.restart_required ? 'inline-flex' : 'none';
+    restartBtn.disabled = st.phase === 'restarting';
+  }
+}
+
+async function refreshUpdateStatus() {
+  try {
+    const res = await api('/api/update/status');
+    if (res && res.status) renderUpdateState(res.status);
+  } catch (_) {}
+}
+
+function _startUpdatePolling() {
+  if (_updPollTimer) clearInterval(_updPollTimer);
+  _updPollTimer = setInterval(async () => {
+    try {
+      const res = await api('/api/update/status');
+      if (res && res.status) {
+        renderUpdateState(res.status);
+        if (!['downloading', 'applying'].includes(res.status.phase)) {
+          clearInterval(_updPollTimer);
+          _updPollTimer = null;
+          if (res.status.phase === 'ready_restart') {
+            toast('更新包已安装完成，点击「立即重启应用新版本」即可生效', 'ok');
+          } else if (res.status.phase === 'error') {
+            toast(res.status.error || '更新失败', 'err');
+          }
+        }
+      }
+    } catch (_) {}
+  }, 600);
+}
+
+async function checkAppUpdate(force = true, silent = false) {
+  if (!silent) {
+    renderUpdateState(Object.assign({}, _updState || {}, { phase: 'checking', message: '正在向 GitHub 检查最新版本...', error: '' }));
+  }
+  try {
+    const res = await api('/api/update/check' + (force ? '?force=1' : ''));
+    if (res && res.status) {
+      renderUpdateState(res.status);
+      if (!silent) {
+        if (res.status.error) toast(res.status.error, 'err');
+        else toast(res.status.message || '检查完成', res.status.has_update ? 'ok' : 'info');
+      }
+    }
+  } catch (e) {
+    if (!silent) toast('检查更新失败: ' + (e.message || e), 'err');
+  }
+}
+
+async function installAppUpdate(forceReinstall = false) {
+  try {
+    const res = await api('/api/update/install', {
+      method: 'POST',
+      body: JSON.stringify({ force_reinstall: Boolean(forceReinstall) }),
+    });
+    if (res && res.status) renderUpdateState(res.status);
+    toast('已开始下载并无损安装更新包...', 'info');
+    _startUpdatePolling();
+  } catch (e) {
+    toast('启动更新失败: ' + (e.message || e), 'err');
+  }
+}
+
+function triggerLocalUpdateZip() {
+  const inp = document.getElementById('updZipInput');
+  if (inp) { inp.value = ''; inp.click(); }
+}
+
+async function handleLocalUpdateZipSelected(inp) {
+  const file = inp && inp.files && inp.files[0];
+  if (!file) return;
+  if (!file.name.toLowerCase().endsWith('.zip')) {
+    toast('请选择 .zip 格式的更新包', 'err');
+    return;
+  }
+  renderUpdateState(Object.assign({}, _updState || {}, {
+    phase: 'applying',
+    progress_percent: 65,
+    message: `正在上传并无损安装本地更新包 ${file.name}...`,
+    error: '',
+  }));
+  try {
+    const resp = await fetch('/api/update/upload', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Filename': encodeURIComponent(file.name),
+      },
+      body: file,
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (data.status) renderUpdateState(data.status);
+    if (!resp.ok || !data.ok) throw new Error(data.error || ('HTTP ' + resp.status));
+    toast('本地更新包已无损安装完成，请点击重启生效', 'ok');
+  } catch (e) {
+    toast('本地更新安装失败: ' + (e.message || e), 'err');
+    refreshUpdateStatus();
+  }
+}
+
+async function restartAppAfterUpdate() {
+  const btn = document.getElementById('updRestartBtn');
+  if (btn) btn.disabled = true;
+  renderUpdateState(Object.assign({}, _updState || {}, {
+    phase: 'restarting',
+    message: '正在优雅关闭旧进程并启动新版本，请稍候（页面将自动重连刷新）...',
+    error: '',
+  }));
+  try {
+    await api('/api/update/restart', { method: 'POST' });
+  } catch (_) {}
+
+  // Poll /api/auth/me until the restarted server responds again
+  const startedAt = Date.now();
+  const waitTimer = setInterval(async () => {
+    if (Date.now() - startedAt > 45000) {
+      clearInterval(waitTimer);
+      toast('重启耗时较长，请稍后手动刷新页面确认', 'err');
+      return;
+    }
+    try {
+      const r = await fetch('/api/auth/me?_t=' + Date.now(), { credentials: 'same-origin' });
+      if (r.ok) {
+        clearInterval(waitTimer);
+        toast('新版本已启动，正在刷新界面...', 'ok');
+        setTimeout(() => location.reload(), 600);
+      }
+    } catch (_) {}
+  }, 1200);
 }
 </script>
 </body>

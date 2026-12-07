@@ -3426,7 +3426,15 @@ class BotApplication:
                 sent_targets += 1
         return sent_targets
 
+    def request_shutdown(self) -> None:
+        task = getattr(self, "_run_task", None)
+        if task is not None and not task.done():
+            loop = task.get_loop()
+            with contextlib.suppress(RuntimeError):
+                loop.call_soon_threadsafe(task.cancel)
+
     async def run(self) -> None:
+        self._run_task = asyncio.current_task()
         await self.ensure_plugins_loaded()
         self.scheduler.start()
         if self.config.webui.enabled:
